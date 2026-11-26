@@ -1,0 +1,7 @@
+{
+  "Id": "ThirdPerson",
+  "Name": "Third Person",
+  "Description": "A playable third-person character with Lua controls, a follow camera, and animations.",
+  "Preview": "Preview.png",
+  "BaseTemplate": "Project"
+}

@@ -1,0 +1,263 @@
+/**
+ * @file FScene.h
+ * @brief 프리미티브 프록시와 객체 상수 버퍼를 소유하는 Direct3D 11 렌더 장면입니다.
+ * @ingroup Renderer
+ */
+
+#pragma once
+
+#include "Core/Types.h"
+#include "Core/ReflectionMacros.h"
+#include "Engine/FSceneInterface.h"
+#include "Core/GuidHash.h"
+#include "Core/FRevision.h"
+#include "FScenePrimitive.h"
+#include "Engine/FLightSceneProxy.h"
+#include "Engine/FHeightFogSceneProxy.h"
+#include "Engine/FSkyAtmosphereSceneProxy.h"
+#include "Engine/FSkyDomeSceneProxy.h"
+#include "Engine/FDecalSceneProxy.h"
+
+#include <d3d11.h>
+#include <wrl/client.h>
+
+namespace Renderer {
+
+    /**
+     * @brief 프리미티브 프록시와 객체 상수 버퍼를 소유하는 Direct3D 11 렌더 장면입니다.
+     * @ingroup Renderer
+     */
+    class FScene final : public Engine::FSceneInterface {
+    public:
+
+        /**
+         * @brief FScene의 초기 상태와 전달받은 의존성을 구성합니다.
+         * @param[in,out] Device 리소스 생성에 사용할 Direct3D 11 장치입니다.
+         * @param[in,out] Context GPU 명령을 기록할 Direct3D 11 장치 컨텍스트입니다.
+         */
+        FScene(ID3D11Device* Device, ID3D11DeviceContext* Context);
+
+        /**
+         * @brief 객체의 수명을 끝내고 소유한 리소스를 정리합니다.
+         */
+        ~FScene() override;
+
+    public:
+
+        /**
+         * @brief 광원 프록시의 GUID로 렌더 장면에 광원을 추가하거나 교체합니다.
+         * @param[in] Proxy 장면에 복사할 광원 상태입니다.
+         */
+        void AddLight(const Engine::FLightSceneProxy& Proxy) override;
+
+        /**
+         * @brief 지정한 GUID의 광원을 렌더 장면에서 제거합니다.
+         * @param[in] Id 제거할 광원의 GUID입니다.
+         */
+        void RemoveLight(const Core::FGuid& Id) override;
+
+        /**
+         * @brief 장면에 등록된 광원 목록을 반환합니다.
+         * @return 장면이 유지하는 광원 프록시 배열의 참조입니다.
+         */
+        const Core::TArray<Engine::FLightSceneProxy>& GetLights() const;
+
+        /**
+         * @brief 컴포넌트 GUID를 키로 높이 안개 프록시를 렌더 장면에 추가하거나 교체합니다.
+         * @param[in] Proxy 장면에 복사할 높이 안개 프록시입니다.
+         */
+        void AddHeightFog(const Engine::FHeightFogSceneProxy& Proxy) override;
+
+        /**
+         * @brief 지정한 GUID의 높이 안개 프록시를 렌더 장면에서 제거합니다.
+         * @param[in] Id 제거할 안개 컴포넌트의 GUID입니다.
+         */
+        void RemoveHeightFog(const Core::FGuid& Id) override;
+
+        /**
+         * @brief 현재 렌더 장면에 등록된 높이 안개 프록시 목록을 조회합니다.
+         * @return 장면이 소유하는 안개 프록시 목록의 읽기 전용 참조입니다.
+         */
+        const Core::TArray<Engine::FHeightFogSceneProxy>& GetHeightFogs() const;
+
+        void AddSkyAtmosphere(const Engine::FSkyAtmosphereSceneProxy& Proxy) override;
+        void RemoveSkyAtmosphere(const Core::FGuid& Id) override;
+        const Engine::FSkyAtmosphereSceneProxy* GetSkyAtmosphere() const;
+        const Engine::FLightSceneProxy* GetAtmosphereSunLight() const;
+
+        void AddSkyDome(const Engine::FSkyDomeSceneProxy& Proxy) override;
+        void RemoveSkyDome(const Core::FGuid& Id) override;
+        const Engine::FSkyDomeSceneProxy* GetSkyDome() const;
+
+        /**
+         * @brief GUID가 같은 데칼 프록시를 갱신하거나 새로 등록합니다.
+         * @param Proxy 등록·갱신할 데칼 렌더 프록시입니다.
+         */
+        void AddDecal(const Engine::FDecalSceneProxy& Proxy) override;
+
+        /**
+         * @brief GUID로 장면의 데칼 프록시를 제거합니다.
+         * @param Id 조회 또는 변경할 항목 ID입니다.
+         */
+        void RemoveDecal(const Core::FGuid& Id) override;
+
+        /**
+         * @brief 장면에 등록된 데칼 프록시 목록을 반환합니다.
+         * @return 장면 소유 배열의 읽기 전용 참조입니다.
+         */
+        const Core::TArray<Engine::FDecalSceneProxy>& GetDecals() const;
+
+        /**
+         * @copydoc Engine::FSceneInterface::AddPrimitive
+         */
+        void AddPrimitive(const Engine::FPrimitiveSceneProxy& Proxy) override;
+
+        /**
+         * @brief 지정한 프리미티브의 월드 행렬과 경계 상자를 갱신합니다.
+         * @param[in] Id 장면 프리미티브의 식별자입니다.
+         * @param[in] World 프리미티브의 새 월드 변환 행렬입니다.
+         * @param[in] Bounds 프리미티브의 새 월드 경계 상자입니다.
+         */
+        void UpdatePrimitiveTransform(const Core::FGuid& Id, const FMatrix& World, const FBox& Bounds) override;
+
+        /**
+         * @brief 식별자에 해당하는 프리미티브와 관련 GPU 리소스를 제거합니다.
+         * @param[in] Id 장면 프리미티브의 식별자입니다.
+         */
+        void RemovePrimitive(const Core::FGuid& Id) override;
+
+        /**
+         * @brief 현재 장면에 등록된 프리미티브 개수를 반환합니다.
+         * @return 현재 장면에 등록된 프리미티브 개수입니다.
+         */
+        std::size_t GetPrimitiveCount() const override;
+
+        /**
+         * @brief 프리미티브 추가, 제거 또는 변환 갱신 시 증가하는 장면 개정 번호를 반환합니다.
+         * @return 프리미티브 추가, 제거 또는 변환 갱신 시 증가하는 장면 개정 번호입니다.
+         */
+        Uint64 GetRevision() const override;
+
+        /**
+         * @brief 장면이 소유한 렌더 프리미티브를 반환합니다.
+         * @return 소유 객체가 유지하는 값의 참조입니다.
+         */
+        const Core::TArray<Renderer::FScenePrimitive>& GetPrimitives() const;
+
+        /**
+         * @brief 누적 변환 업로드 횟수를 반환하고 카운터를 초기화합니다.
+         * @return 초기화하기 전까지 누적된 업로드 횟수입니다.
+         */
+        Uint32 TakeTransformUpdates() const;
+
+        /**
+         * @brief 장면 인스턴스마다 생성 시 한 번 발급하는 고유 번호를 반환합니다.
+         * @details 여러 장면이 공유하는 캐시에서 장면을 구분하는 키로 사용하며, 같은 주소에 다시 만든 장면과도 겹치지 않습니다.
+         * @return 이 장면의 고유 번호입니다.
+         */
+        Core::FRevision GetIdentity() const;
+
+        /**
+         * @brief 그림자 깊이 결과에 영향을 주는 캐스터 상태의 리비전을 반환합니다.
+         * @details 그림자를 드리우는 메시 프리미티브의 추가·제거·변환·프록시 교체를 반영합니다.
+         * 캐시에 올라간 메시 에셋은 내용이 바뀌지 않으므로, 메시가 바뀌는 경우는 프록시 교체뿐입니다.
+         * @return 캐스터 상태가 바뀔 때마다 커지는 리비전입니다.
+         */
+        Core::FRevision GetCasterRevision() const;
+
+    private:
+
+        /**
+         * @brief 프리미티브의 객체 상수 버퍼를 현재 프록시 값으로 갱신합니다.
+         * @param[in,out] Primitive 상수 버퍼를 갱신할 프리미티브입니다.
+         */
+        void Upload(Renderer::FScenePrimitive& Primitive);
+
+        /**
+         * @brief 객체별 본 행렬과 법선 변환을 구조화 버퍼에 반영합니다.
+         * @param Primitive 갱신할 프리미티브입니다.
+         * @return 스킨이 없거나 업로드했으면 true입니다.
+         */
+        bool UploadSkinning(Renderer::FScenePrimitive& Primitive);
+
+        /**
+         * @brief 천 에셋마다 입자 위치와 법선, 천 상수를 GPU에 반영합니다.
+         * @details 올리지 못한 천은 목록에서 빼서 그 섹션을 스키닝만으로 그립니다.
+         * @param Primitive 갱신할 프리미티브입니다.
+         */
+        void UploadCloth(Renderer::FScenePrimitive& Primitive);
+
+        /**
+         * @brief 프록시가 그림자 깊이 패스에 그려지는 캐스터인지 검사합니다.
+         * @param[in] Proxy 검사할 프리미티브 프록시입니다.
+         * @return 그림자를 드리우는 메시 프리미티브이면 true입니다.
+         */
+        static bool IsShadowCaster(const Engine::FPrimitiveSceneProxy& Proxy);
+
+    private:
+
+        /**
+         * @brief 등록된 광원 프록시 목록입니다.
+         */
+        Core::TArray<Engine::FLightSceneProxy> mLights{};
+
+        /**
+         * @brief 컴포넌트 GUID별로 추가·갱신되는 높이 안개 프록시 목록입니다.
+         */
+        Core::TArray<Engine::FHeightFogSceneProxy> mHeightFogs{};
+
+        Core::TArray<Engine::FSkyAtmosphereSceneProxy> mSkyAtmospheres{};
+        Core::TArray<Engine::FSkyDomeSceneProxy> mSkyDomes{};
+
+        /**
+         * @brief 장면에 등록된 데칼 프록시 목록입니다.
+         */
+        Core::TArray<Engine::FDecalSceneProxy> mDecals{};
+
+        /**
+         * @brief 광원 GUID를 조밀한 광원 배열의 인덱스에 연결합니다.
+         */
+        Core::TMap<Core::FGuid, Index_t, Core::FGuidHash> mLightIndices{};
+
+        /**
+         * @brief 장면의 GPU 자원 생성에 사용할 Direct3D 장치의 비소유 주소입니다.
+         */
+        ID3D11Device* mDevice{};
+
+        /**
+         * @brief Direct3D 11 즉시 컨텍스트입니다.
+         */
+        ID3D11DeviceContext* mContext{};
+
+        /**
+         * @brief 장면이 소유한 렌더 프리미티브입니다.
+         */
+        Core::TArray<Renderer::FScenePrimitive> mPrimitives{};
+
+        /**
+         * @brief 프리미티브 GUID에서 밀집 배열 인덱스로의 조회 맵입니다.
+         */
+        Core::TMap<Core::FGuid, Index_t, Core::FGuidHash> mIndices{};
+
+        /**
+         * @brief 프리미티브 추가·제거 또는 변환 갱신 시 증가하는 장면 개정 번호입니다.
+         */
+        Uint64 mRevision{};
+
+        /**
+         * @brief 소비 전 누적된 객체 상수 버퍼 갱신 수입니다.
+         */
+        mutable Uint32 mTransformUpdates{};
+
+        /**
+         * @brief 장면 생성 시 발급한 고유 번호입니다.
+         */
+        Core::FRevision mIdentity{Core::FRevision::Next()};
+
+        /**
+         * @brief 그림자 캐스터 프리미티브가 추가·제거·변경될 때 새로 받는 리비전입니다.
+         */
+        Core::FRevision mCasterRevision{Core::FRevision::Next()};
+    };
+
+}

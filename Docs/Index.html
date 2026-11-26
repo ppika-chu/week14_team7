@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Macaw의 프로젝트 의존성, 프레임 흐름과 클래스 관계.">
+    <meta name="color-scheme" content="light">
+    <title>Macaw 엔진 구조</title>
+    <link rel="stylesheet" href="Documentation.css">
+</head>
+<body>
+    <a class="SkipLink" href="#Main">본문으로 이동</a>
+    <header class="Header">
+        <div class="HeaderInner">
+            <a class="Brand" href="./index.html">Macaw</a>
+            <nav class="HeaderNav" aria-label="주요 메뉴">
+                <a href="#Architecture">프로젝트</a>
+                <a href="#Runtime">실행 흐름</a>
+                <a href="#Classes">클래스</a>
+                <a class="NavApi" href="./api/index.html">API ↗</a>
+            </nav>
+        </div>
+    </header>
+    <main id="Main" class="Main">
+        <section class="PageIntro" aria-labelledby="PageTitle">
+            <h1 id="PageTitle">엔진 구조</h1>
+            <p>C++20 · Windows x64 · Direct3D 11</p>
+        </section>
+        <section id="Architecture" class="Section" aria-labelledby="ArchitectureTitle">
+            <div class="SectionHeading"><h2 id="ArchitectureTitle">프로젝트 관계</h2><a href="ModuleDependencies.svg">확대 ↗</a></div>
+            <p class="SectionIntro">@@ProjectCount@@개 프로젝트: 실행 파일 Macaw · 자체 라이브러리 @@ModuleCount@@개. 외부 라이브러리는 vcpkg로 관리합니다.</p>
+            <figure class="GraphPanel">
+                <div class="GraphViewport"><img src="ModuleDependencies.svg" alt="Macaw 실행 파일과 9개 라이브러리의 의존성."></div>
+                <figcaption>화살표는 의존 대상. 실선 Public · 파선 Private · 파란 점선 실행 링크.</figcaption>
+            </figure>
+            <details class="DependencyDetails">
+                <summary>직접 의존성 표</summary>
+                <div class="TableScroll" tabindex="0" role="region" aria-label="프로젝트 역할과 직접 의존성">
+                    <table class="ModuleTable">
+                        <thead><tr><th scope="col">프로젝트</th><th scope="col">역할</th><th scope="col">Public</th><th scope="col">Private / 실행 링크</th></tr></thead>
+                        <tbody>
+                            @@ModuleRows@@
+                        </tbody>
+                    </table>
+                </div>
+            </details>
+        </section>
+        <section id="Runtime" class="Section" aria-labelledby="RuntimeTitle">
+            <div class="SectionHeading"><h2 id="RuntimeTitle">한 프레임</h2><a href="./api/class_f_application.html">실행 코드 ↗</a></div>
+            <figure class="GraphPanel">
+                <div class="GraphViewport"><img src="Graphs/Frame.svg" alt="입력과 UI, 월드 실행, 렌더 동기화, 장면과 UI 그리기, 화면 출력 순서로 반복."></div>
+                <figcaption>시작: 창 → 렌더러 → 에디터. 종료는 역순.</figcaption>
+            </figure>
+        </section>
+        <section id="Classes" class="Section" aria-labelledby="ClassesTitle">
+            <div class="SectionHeading"><h2 id="ClassesTitle">프로젝트별 클래스</h2><a href="./api/hierarchy.html">전체 상속 관계 ↗</a></div>
+            <p class="SectionIntro">실선 소유 · 점선 참조·사용 · 빈 삼각형 상속. 회색은 외부 타입.</p>
+            <div class="ProjectList">
+                <details id="Project-Macaw" class="ProjectDetails">
+                    <summary><span class="ProjectName">Macaw <small>Source/App</small></span><span>실행 루프</span></summary>
+                    <div class="ProjectBody"><figure><div class="GraphViewport"><img src="Graphs/Macaw.svg" loading="lazy" alt="FApplication이 창, 렌더러, 에디터 엔진과 프레임 타이머를 소유하는 관계."></div></figure><p class="SourceLinks"><a href="./api/class_f_application.html">FApplication</a><a href="https://github.com/wewe231223/Macaw/tree/@@Revision@@/Source/App">소스 ↗</a><a href="Graphs/Macaw.svg">그림 확대 ↗</a></p></div>
+                </details>
+                <details id="Project-Platform" class="ProjectDetails">
+                    <summary><span class="ProjectName">Platform</span><span>창·메시지</span></summary>
+                    <div class="ProjectBody"><figure><div class="GraphViewport"><img src="Graphs/Platform.svg" loading="lazy" alt="FWindowsApplication의 Win32 창 관리와 메시지 처리 관계."></div></figure><p class="SourceLinks"><a href="./api/class_f_windows_application.html">FWindowsApplication</a><a href="https://github.com/wewe231223/Macaw/tree/@@Revision@@/Source/Platform">소스 ↗</a><a href="Graphs/Platform.svg">그림 확대 ↗</a></p></div>
+                </details>
+                <details id="Project-Core" class="ProjectDetails">
+                    <summary><span class="ProjectName">Core</span><span>수학·공통 타입</span></summary>
+                    <div class="ProjectBody"><figure><div class="GraphViewport"><img src="Graphs/Core.svg" loading="lazy" alt="FTransform과 FVector, FQuat, FMatrix의 수학 관계 및 FBox와 FRay의 FVector 포함 관계."></div></figure><p class="SourceLinks"><a href="./api/struct_f_transform.html">FTransform</a><a href="./api/class_f_archive.html">FArchive</a><a href="./api/class_f_frame_timer.html">FFrameTimer</a><a href="https://github.com/wewe231223/Macaw/tree/@@Revision@@/Source/Core">소스 ↗</a><a href="Graphs/Core.svg">그림 확대 ↗</a></p></div>
+                </details>
+                <details id="Project-CoreUObject" class="ProjectDetails">
+                    <summary><span class="ProjectName">CoreUObject</span><span>객체·리플렉션</span></summary>
+                    <div class="ProjectBody"><figure><div class="GraphViewport"><img src="Graphs/CoreUObject.svg" loading="lazy" alt="UObject의 레지스트리 등록, 핸들 조회, UClass와 FProperty 메타데이터 관계."></div></figure><p class="SourceLinks"><a href="./api/class_u_object.html">UObject</a><a href="./api/class_f_object_registry.html">FObjectRegistry</a><a href="./api/class_u_class.html">UClass</a><a href="./api/class_f_property.html">FProperty</a><a href="https://github.com/wewe231223/Macaw/tree/@@Revision@@/Source/CoreUObject">소스 ↗</a><a href="Graphs/CoreUObject.svg">그림 확대 ↗</a></p></div>
+                </details>
+                <details id="Project-Serialization" class="ProjectDetails">
+                    <summary><span class="ProjectName">Serialization</span><span>JSON 입출력</span></summary>
+                    <div class="ProjectBody"><figure><div class="GraphViewport"><img src="Graphs/Serialization.svg" loading="lazy" alt="FJsonArchive가 FArchive를 구현하고 RapidJSON을 이용해 JSON 파일을 읽고 쓰는 관계."></div></figure><p class="SourceLinks"><a href="./api/class_f_json_archive.html">FJsonArchive</a><a href="./api/class_f_archive.html">FArchive</a><a href="https://github.com/wewe231223/Macaw/tree/@@Revision@@/Source/Serialization">소스 ↗</a><a href="Graphs/Serialization.svg">그림 확대 ↗</a></p></div>
+                </details>
+                <details id="Project-RenderCore" class="ProjectDetails">
+                    <summary><span class="ProjectName">RenderCore</span><span>렌더러 인터페이스</span></summary>
+                    <div class="ProjectBody"><figure><div class="GraphViewport"><img src="Graphs/RenderCore.svg" loading="lazy" alt="FRenderer가 IRendererModule을 구현하며 장면, 뷰, 타깃과 통계 인터페이스를 연결하는 관계."></div></figure><p class="SourceLinks"><a href="./api/class_i_renderer_module.html">IRendererModule</a><a href="./api/struct_f_render_stats.html">FRenderStats</a><a href="https://github.com/wewe231223/Macaw/tree/@@Revision@@/Source/RenderCore">소스 ↗</a><a href="Graphs/RenderCore.svg">그림 확대 ↗</a></p></div>
+                </details>
+                <details id="Project-Engine" class="ProjectDetails">
+                    <summary><span class="ProjectName">Engine</span><span>월드·액터·컴포넌트</span></summary>
+                    <div class="ProjectBody"><figure><div class="GraphViewport"><img src="Graphs/Engine.svg" loading="lazy" alt="UEngine에서 월드, 레벨, 액터와 컴포넌트로 이어지는 소유 관계 및 공간·프리미티브·정적 메시 컴포넌트 상속 관계."></div></figure><p class="SourceLinks"><a href="./api/class_u_engine.html">UEngine</a><a href="./api/class_u_world.html">UWorld</a><a href="./api/class_a_actor.html">AActor</a><a href="./api/class_u_actor_component.html">UActorComponent</a><a href="https://github.com/wewe231223/Macaw/tree/@@Revision@@/Source/Engine">소스 ↗</a><a href="Graphs/Engine.svg">그림 확대 ↗</a></p></div>
+                </details>
+                <details id="Project-Renderer" class="ProjectDetails">
+                    <summary><span class="ProjectName">Renderer</span><span>D3D11 렌더링</span></summary>
+                    <div class="ProjectBody"><figure><div class="GraphViewport"><img src="Graphs/Renderer.svg" loading="lazy" alt="FRenderer의 인터페이스 구현, FScene의 프록시 보유, FSceneRenderer의 장면 렌더와 FDXRenderTarget 출력 관계."></div></figure><p class="SourceLinks"><a href="./api/class_f_renderer.html">FRenderer</a><a href="./api/class_f_scene.html">FScene</a><a href="./api/class_f_scene_renderer.html">FSceneRenderer</a><a href="https://github.com/wewe231223/Macaw/tree/@@Revision@@/Source/Renderer">소스 ↗</a><a href="Graphs/Renderer.svg">그림 확대 ↗</a></p></div>
+                </details>
+                <details id="Project-Editor" class="ProjectDetails">
+                    <summary><span class="ProjectName">Editor</span><span>선택·편집·뷰포트</span></summary>
+                    <div class="ProjectBody"><figure><div class="GraphViewport"><img src="Graphs/Editor.svg" loading="lazy" alt="UEditorEngine이 편집 컨텍스트, 뷰포트와 UI를 소유하고 패널과 뷰포트 클라이언트가 같은 편집 컨텍스트를 참조하는 관계."></div></figure><p class="SourceLinks"><a href="./api/class_u_editor_engine.html">UEditorEngine</a><a href="./api/class_f_editor_context.html">FEditorContext</a><a href="./api/class_f_editor_viewport.html">FEditorViewport</a><a href="./api/class_f_editor_viewport_client.html">FEditorViewportClient</a><a href="https://github.com/wewe231223/Macaw/tree/@@Revision@@/Source/Editor">소스 ↗</a><a href="Graphs/Editor.svg">그림 확대 ↗</a></p></div>
+                </details>
+                <details id="Project-ImGui" class="ProjectDetails">
+                    <summary><span class="ProjectName">ImGui <small>vcpkg 패키지</small></span><span>UI·백엔드</span></summary>
+                    <div class="ProjectBody"><figure><div class="GraphViewport"><img src="Graphs/ImGui.svg" loading="lazy" alt="FEditorUI가 ImGui 컨텍스트와 백엔드를 초기화하고 Win32 입력 및 D3D11 드로 데이터를 연결하는 관계."></div></figure><p class="SourceLinks"><a href="https://github.com/wewe231223/Macaw/blob/@@Revision@@/vcpkg.json">의존성 설정 ↗</a><a href="Graphs/ImGui.svg">그림 확대 ↗</a></p></div>
+                </details>
+            </div>
+        </section>
+        <nav class="ApiLinks" aria-label="상세 문서">
+            <a href="./api/index.html#ApiLifetime">객체 수명</a>
+            <a href="./api/index.html#ApiReflection">저장·복제</a>
+            <a href="./api/index.html#ApiViewport">편집·입력</a>
+            <a href="./api/index.html#ApiHeaders">빌드·실행</a>
+            <a href="./api/index.html#ApiDocumentation">문서 생성</a>
+        </nav>
+    </main>
+    <footer class="Footer"><span>Macaw</span><a href="ThemeLicense.txt">Doxygen Awesome License</a><a href="https://github.com/wewe231223/Macaw">GitHub ↗</a></footer>
+</body>
+</html>

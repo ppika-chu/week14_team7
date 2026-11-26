@@ -1,0 +1,17 @@
+{
+  "Macaw": "창·렌더러·에디터 초기화, 프레임 루프와 종료를 조합하는 실행 파일",
+  "Core": "공통 타입, SIMD 수학, 메모리 통계, 프레임 시간과 아카이브 인터페이스",
+  "CoreUObject": "UObject 수명, GUID·세대 핸들, 객체 레지스트리와 네이티브 리플렉션",
+  "Asset": "에셋 타입·캐시, 바이너리 파일 입출력과 메시·텍스처 임포트",
+  "RenderCore": "렌더러 수명·프레임 제출 인터페이스와 렌더링 통계",
+  "PhysicsRuntime": "PhysX SDK·PVD 수명, 물리 장면, 충돌 형상(바디 셋업)과 강체(바디 인스턴스), 엔진 수학 타입 변환",
+  "Viewer": "독립 에셋 미리보기 장면, 공통 궤도 카메라·Fit과 썸네일 이미지 촬영",
+  "Serialization": "RapidJSON 기반 아카이브와 JSON 파일 입출력",
+  "ImGui": "편집 UI와 Windows·Direct3D 11 백엔드",
+  "Renderer": "Direct3D 11 장치, GPU 메시·상수 버퍼, 렌더 장면과 출력 타깃",
+  "Script": "LuaJIT 구문 컴파일, VM, 스크립트 실행과 코루틴",
+  "NativeIDE": "Lua와 HLSL 편집기 탭, 자동 완성, 언어 서버와 빌드 메시지",
+  "Editor": "선택·프로퍼티 편집, 카메라·기즈모, ImGui 패널과 장면 파일 관리",
+  "Platform": "Win32 창, 클라이언트 크기와 Windows 메시지 펌프",
+  "Engine": "월드·레벨·액터·컴포넌트, 파티클 정의·실행·에셋 관리, 장면·뷰포트 인터페이스와 장면 직렬화"
+}

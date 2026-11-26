@@ -1,0 +1,23 @@
+<Project>
+  <PropertyGroup>
+    <MacawToolBuild>$([System.String]::Copy('$(MSBuildProjectDirectory.ToUpperInvariant())\').StartsWith('$(MSBuildThisFileDirectory.ToUpperInvariant()).TOOLS\'))</MacawToolBuild>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'Macaw'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)MacawGame.vcxproj">
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VcpkgRoot)scripts\buildsystems\msbuild\vcpkg.targets" Condition="'$(MacawToolBuild)' != 'true' And Exists('$(VcpkgRoot)scripts\buildsystems\msbuild\vcpkg.targets')" />
+  <Target Name="CopyPhysXRuntime" AfterTargets="AppLocalFromInstalled;AppLocalFromInstalledPreserve" Condition="'$(VcpkgApplocalDeps)' == 'true' And '@(Link)' != '' And Exists('$(TargetDir)PhysX_64.dll')">
+    <PropertyGroup>
+      <PhysXBinDir>$(_ZVcpkgCurrentInstalledDir)$(_ZVcpkgConfigSubdir)bin\</PhysXBinDir>
+    </PropertyGroup>
+    <Copy SourceFiles="$(PhysXBinDir)PhysX_64.dll;$(PhysXBinDir)PhysXCommon_64.dll;$(PhysXBinDir)PhysXFoundation_64.dll;$(PhysXBinDir)PhysXCooking_64.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+  <Target Name="CheckDependencies" BeforeTargets="PrepareForBuild" Condition="'$(MacawToolBuild)' != 'true' And !Exists('$(VcpkgRoot)vcpkg.exe')">
+    <Error Text="Run Build.bat from the repository root to prepare tools, restore dependencies, and generate the solution." />
+  </Target>
+</Project>

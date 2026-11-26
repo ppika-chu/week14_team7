@@ -1,0 +1,45 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "macaw",
+  "version-string": "0.1.0",
+  "builtin-baseline": "a1cae005c39be7b18ba319fced856b68d7276271",
+  "dependencies": [
+    "assimp",
+    "directxtex",
+    "fbxsdk",
+    {
+      "name": "freetype",
+      "default-features": false
+    },
+    {
+      "name": "imgui",
+      "features": [
+        "docking-experimental",
+        "dx11-binding",
+        "win32-binding"
+      ]
+    },
+    "hlsl-language-server",
+    "imanim",
+    "imgui-color-text-edit",
+    "imgui-neo-sequencer",
+    "imgui-node-editor",
+    "imterm",
+    "lua-language-server",
+    "luajit",
+    "nvapi",
+    "nvcloth",
+    "physx",
+    "range-v3",
+    "rapidjson",
+    "sol2",
+    "stb",
+    "tomlplusplus"
+  ],
+  "overrides": [
+    {
+      "name": "physx",
+      "version-semver": "4.1.2#2"
+    }
+  ]
+}

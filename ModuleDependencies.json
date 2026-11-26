@@ -1,0 +1,15 @@
+{
+  "Core": { "Public": [], "Private": [] },
+  "CoreUObject": { "Public": ["Core"], "Private": [] },
+  "Serialization": { "Public": ["Core"], "Private": ["CoreUObject"] },
+  "RenderCore": { "Public": ["Core", "CoreUObject"], "Private": [] },
+  "Asset": { "Public": ["CoreUObject", "RenderCore", "PhysicsRuntime"], "Private": ["Serialization"] },
+  "PhysicsRuntime": { "Public": ["CoreUObject"], "Private": [] },
+  "Engine": { "Public": ["CoreUObject", "Asset", "RenderCore", "PhysicsRuntime"], "Private": ["Serialization", "Script"] },
+  "Renderer": { "Public": ["Engine"], "Private": [] },
+  "Platform": { "Public": ["Core"], "Private": ["CoreUObject"] },
+  "Viewer": { "Public": ["Engine"], "Private": [] },
+  "Script": { "Public": [], "Private": ["Core"] },
+  "NativeIDE": { "Public": [], "Private": ["Core", "Script"] },
+  "Editor": { "Public": ["Engine", "Platform", "Viewer"], "Private": ["Serialization", "Renderer", "NativeIDE"] }
+}
