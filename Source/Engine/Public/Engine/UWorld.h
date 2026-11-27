@@ -54,6 +54,7 @@ namespace Engine {
     class UPrimitiveComponent;
     class APlayerCameraManager;
     struct FWorldHit;
+    class UNavigationSystemBase;
 
     enum class EPrimitiveType : Uint8;
 
@@ -270,6 +271,18 @@ namespace Engine {
          * @return 조회한 값의 비소유 주소이며, 해당 값이 없으면 nullptr입니다.
          */
         Engine::FSceneInterface* GetScene() const;
+
+        /**
+         * @brief 월드가 쓸 내비 시스템을 넘겨받습니다. 기존 시스템은 해제되고, nullptr이면 내비를 쓰지 않습니다.
+         * @param[in] NavigationSystem 진짜(Recast) 또는 가짜 내비 시스템입니다.
+         */
+        void SetNavigationSystem(std::unique_ptr<Engine::UNavigationSystemBase> NavigationSystem);
+
+        /**
+         * @brief 월드가 소유한 내비 시스템을 반환합니다.
+         * @return 비소유 주소이며, 설정되지 않았으면 nullptr입니다.
+         */
+        Engine::UNavigationSystemBase* GetNavigationSystem() const;
 
         /**
          * @brief 월드의 에셋 로드에 사용할 관리자의 비소유 주소를 설정합니다.
@@ -576,6 +589,11 @@ namespace Engine {
          * @brief 월드가 소유한 렌더 장면입니다.
          */
         std::unique_ptr<Engine::FSceneInterface> mScene{};
+
+        /**
+         * @brief 월드가 소유한 내비 시스템입니다. 실제 구현은 NavigationSystem 모듈이 만들어 넘깁니다.
+         */
+        std::unique_ptr<Engine::UNavigationSystemBase> mNavigationSystem{};
 
         /**
          * @brief 물리 장면 생성에 빌려 쓰는 PhysX 런타임입니다.

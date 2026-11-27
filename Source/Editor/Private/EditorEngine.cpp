@@ -73,8 +73,8 @@ namespace Editor {
     /**
      * @brief 렌더러가 연결된 엔진과 편집 월드를 준비합니다.
      */
-    bool Editor::UEditorEngine::Initialize(RenderCore::IRendererModule* Renderer) {
-        if (!Engine::UEngine::Initialize(Renderer)) {
+    bool Editor::UEditorEngine::Initialize(RenderCore::IRendererModule* Renderer, Engine::INavigationSystemModule* NavigationSystemModule) {
+        if (!Engine::UEngine::Initialize(Renderer, NavigationSystemModule)) {
             return false;
         }
 
@@ -93,14 +93,14 @@ namespace Editor {
     /**
      * @brief 엔진, ImGui 백엔드, 뷰포트와 초기 장면을 준비합니다.
      */
-    bool Editor::UEditorEngine::InitializeEditor(RenderCore::IRendererModule* Renderer, Platform::FWindowsApplication* Platform) {
+    bool Editor::UEditorEngine::InitializeEditor(RenderCore::IRendererModule* Renderer, Engine::INavigationSystemModule* NavigationSystemModule, Platform::FWindowsApplication* Platform) {
         if (Renderer == nullptr || Platform == nullptr) {
             MACAW_LOG(LogEditor, Error, "Editor initialization requires a renderer and a platform window.");
 
             return false;
         }
 
-        if (!Initialize(Renderer)) {
+        if (!Initialize(Renderer, NavigationSystemModule)) {
             return false;
         }
 

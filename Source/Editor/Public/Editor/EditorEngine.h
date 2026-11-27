@@ -19,6 +19,7 @@ namespace Platform {
 
 namespace Engine {
     class FRenderTarget;
+    class INavigationSystemModule;
 }
 
 namespace Editor {
@@ -54,17 +55,19 @@ namespace Editor {
         /**
          * @brief 렌더러를 연결하고 편집 월드를 준비합니다.
          * @param[in,out] Renderer 월드 장면 리소스를 제공할 렌더러입니다.
+         * @param[in] NavigationSystemModule 월드마다 내비 시스템을 만들어 줄 모듈이며, nullptr이면 내비를 쓰지 않습니다.
          * @return 초기화에 성공하면 true입니다.
          */
-        bool Initialize(RenderCore::IRendererModule* Renderer) override;
+        bool Initialize(RenderCore::IRendererModule* Renderer, Engine::INavigationSystemModule* NavigationSystemModule) override;
 
         /**
          * @brief 엔진, ImGui 백엔드, 뷰포트와 초기 장면을 준비합니다.
          * @param[in,out] Renderer 뷰포트 및 엔진이 참조할 렌더러입니다.
+         * @param[in] NavigationSystemModule 월드마다 내비 시스템을 만들어 줄 모듈이며, nullptr이면 내비를 쓰지 않습니다.
          * @param[in,out] Platform Win32 창과 메시지를 제공하는 플랫폼 객체입니다.
          * @return 조건을 만족하거나 작업이 성공하면 true, 그렇지 않으면 false입니다.
          */
-        bool InitializeEditor(RenderCore::IRendererModule* Renderer, Platform::FWindowsApplication* Platform);
+        bool InitializeEditor(RenderCore::IRendererModule* Renderer, Engine::INavigationSystemModule* NavigationSystemModule, Platform::FWindowsApplication* Platform);
 
         /**
          * @brief 종속 객체를 역순으로 정리하고 여러 번 호출해도 안전한 종료 상태로 만듭니다.
