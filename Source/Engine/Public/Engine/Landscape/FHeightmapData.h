@@ -1,0 +1,81 @@
+/**
+ * @file FHeightmapData.h
+ * @brief 지형 렌더·충돌·내비·높이 질의가 함께 쓰는 단일 높이 데이터와 Y-up 변환입니다.
+ * @ingroup Engine
+ */
+
+#pragma once
+
+#include "Core/Types.h"
+#include "Core/Math/FVector.h"
+#include "Core/Math/FVector2.h"
+
+#include <cstdint>
+
+namespace Engine {
+
+    /**
+     * @brief CPU에 한 벌만 두는 16bit 하이트맵입니다. 모든 시스템이 이 데이터에서 높이를 읽습니다.
+     */
+    struct FHeightmapData {
+    public:
+        /**
+         * @brief 격자 좌표 (X, Y) 샘플의 월드 위치를 계산합니다. 격자 → 월드 변환은 이 함수 하나만 씁니다.
+         * @param[in] X 격자 X 인덱스입니다. 0 이상 mWidth 미만이어야 합니다.
+         * @param[in] Y 격자 Y 인덱스입니다. 0 이상 mHeight 미만이어야 합니다.
+         * @return 월드 위치(Z-up, m)입니다.
+         */
+        FVector GridToWorld(Int32 X, Int32 Y) const;
+
+    public:
+        /**
+         * @brief X 방향 샘플 수입니다. 64n + 1이어야 합니다.
+         */
+        Int32 mWidth{};
+
+        /**
+         * @brief Y 방향 샘플 수입니다. 64n + 1이어야 합니다.
+         */
+        Int32 mHeight{};
+
+        /**
+         * @brief 이웃 샘플 사이의 월드 거리(m)입니다.
+         */
+        float mSpacing{1.0f};
+
+        /**
+         * @brief Raw 값 0에 대응하는 월드 높이(m)입니다.
+         */
+        float mMinHeight{};
+
+        /**
+         * @brief Raw 값 65535에 대응하는 높이와 mMinHeight의 차이(m)입니다.
+         */
+        float mHeightRange{};
+
+        /**
+         * @brief 샘플 (0, 0)의 월드 XY 위치입니다.
+         */
+        FVector2 mOrigin{};
+
+        /**
+         * @brief 행 우선 높이 샘플입니다. mRaw[Y * mWidth + X]이며 PNG 첫 줄이 Y = 0입니다.
+         */
+        Core::TArray<std::uint16_t> mRaw;
+    };
+
+    /**
+     * @brief Z-up 벡터를 Y-up 라이브러리(PhysX 하이트필드 로컬, Recast/Detour) 좌표로 바꿉니다.
+     * @details (x, y, z) → (y, z, x)는 (1, 1, 1) 축 기준 120° 회전이라 삼각형 와인딩이 유지됩니다.
+     * @param[in] V Z-up 벡터입니다.
+     * @return Y-up 벡터입니다.
+     */
+    inline FVector ToYUp(const FVector& V) { return {V.y, V.z, V.x}; }
+
+    /**
+     * @brief Y-up 라이브러리 좌표를 Z-up 벡터로 되돌립니다. ToYUp의 역변환입니다.
+     * @param[in] V Y-up 벡터입니다.
+     * @return Z-up 벡터입니다.
+     */
+    inline FVector FromYUp(const FVector& V) { return {V.z, V.x, V.y}; }
+}
