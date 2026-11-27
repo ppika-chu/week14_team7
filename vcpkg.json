@@ -32,6 +32,7 @@
     "physx",
     "range-v3",
     "rapidjson",
+    "recastnavigation",
     "sol2",
     "stb",
     "tomlplusplus"
