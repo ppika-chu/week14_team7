@@ -9,6 +9,11 @@
 #include "PhysicsRuntime/FKAggregateGeom.h"
 #include "Core/Archive.h"
 #include "Core/Literals.h"
+#include "CoreUObject/FPropertyChangedEvent.h"
+#include "CoreUObject/Reflection/Cast.h"
+#include "CoreUObject/Reflection/UClass.h"
+#include "Engine/AActor.h"
+#include "Engine/Component/UNavMovementComponent.h"
 
 #include <algorithm>
 
@@ -150,6 +155,27 @@ namespace Engine {
         if (mCapsuleRadius != Radius) {
             mCapsuleRadius = Radius;
             MarkBodySetupDirty();
+        }
+    }
+
+    /**
+     * @brief 반경이나 반높이가 편집되면 같은 액터의 UNavMovementComponent에 에이전트 속성을 다시 복사합니다.
+     */
+    void Engine::UCapsuleComponent::PostEditChangeProperty(const CoreUObject::FPropertyChangedEvent& Event) {
+        Engine::UShapeComponent::PostEditChangeProperty(Event);
+
+        const CoreUObject::UClass* Class{Engine::UCapsuleComponent::StaticClass()};
+
+        if (Event.mProperty == nullptr || (Event.mProperty != Class->FindClassProperty("CapsuleRadius") && Event.mProperty != Class->FindClassProperty("CapsuleHalfHeight"))) {
+            return;
+        }
+
+        if (const Engine::AActor* Owner{GetOwner()}) {
+            for (const auto& Candidate : Owner->GetComponents()) {
+                if (auto* Movement{CoreUObject::Cast<Engine::UNavMovementComponent>(Candidate.get())}) {
+                    Movement->UpdateNavAgent(*this);
+                }
+            }
         }
     }
 

@@ -84,6 +84,12 @@ namespace Engine {
          */
         void SetCapsuleRadius(Core::FLength InRadius);
 
+        /**
+         * @brief 반경이나 반높이가 편집되면 같은 액터의 UNavMovementComponent에 에이전트 속성을 다시 복사합니다.
+         * @param[in] Event 변경된 프로퍼티와 대화형 편집 여부를 담은 이벤트입니다.
+         */
+        void PostEditChangeProperty(const CoreUObject::FPropertyChangedEvent& Event) override;
+
     protected:
         /**
          * @brief 월드 트랜스폼을 적용한 형상의 윤곽선을 수집합니다.
