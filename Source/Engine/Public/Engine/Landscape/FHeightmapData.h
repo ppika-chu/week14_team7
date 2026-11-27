@@ -65,6 +65,14 @@ namespace Engine {
     };
 
     /**
+     * @brief PNG 로더 없이 지형·내비·이동을 확인할 수 있는 129×129 사인파 테스트 하이트맵을 만듭니다.
+     * @details 높이 = 4·sin(2πx/64)·cos(2πy/64) (m). 간격 1m, 원점이 지형 가운데이고 높이는 −4~+4m입니다.
+     *          가장 가파른 곳은 약 21°라서 45° 경사 제한 안에서 전부 걸을 수 있습니다.
+     * @return 채워진 하이트맵입니다.
+     */
+    FHeightmapData MakeTestHeightmap();
+
+    /**
      * @brief Z-up 벡터를 Y-up 라이브러리(PhysX 하이트필드 로컬, Recast/Detour) 좌표로 바꿉니다.
      * @details (x, y, z) → (y, z, x)는 (1, 1, 1) 축 기준 120° 회전이라 삼각형 와인딩이 유지됩니다.
      * @param[in] V Z-up 벡터입니다.
