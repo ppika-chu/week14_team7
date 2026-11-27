@@ -1,14 +1,21 @@
 /**
  * @file FHeightmapData.cpp
- * @brief FHeightmapData의 격자 → 월드 변환과 테스트 하이트맵 생성을 구현합니다.
+ * @brief FHeightmapData의 격자 → 월드 변환, 테스트 하이트맵 생성, PNG 로드를 구현합니다.
  * @ingroup Engine
  */
 
 #include "Engine/Landscape/FHeightmapData.h"
+#include "Core/FilePath.h"
+#include "Core/Log/Log.h"
 
+#include <DirectXTex.h>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <format>
 #include <numbers>
+
+DEFINE_LOG_CATEGORY_STATIC(LogLandscape, Log, All);
 
 namespace Engine {
 
@@ -45,5 +52,85 @@ namespace Engine {
         }
 
         return Data;
+    }
+
+    namespace {
+
+        /** @brief 한 변의 샘플 수가 컴포넌트(64칸)로 딱 나뉘는지 확인합니다. 65, 129, 513 …만 통과합니다. */
+        bool IsComponentAligned(std::size_t Samples) {
+            return Samples >= 65 && (Samples - 1) % 64 == 0;
+        }
+    }
+
+    bool LoadHeightmapPng(const std::filesystem::path& Path, FHeightmapData& Data, Core::FString& Error) {
+        const Core::FString Name{Core::FilePath::ToUtf8(Path)};
+
+        // WIC는 COM 위에서 동작하므로 UTexture2D와 같은 방식으로 초기화하고 해제합니다.
+        const HRESULT InitializeResult{CoInitializeEx(nullptr, COINIT_MULTITHREADED)};
+
+        if (FAILED(InitializeResult) && InitializeResult != RPC_E_CHANGED_MODE) {
+            Error = std::format("Cannot initialize COM to read heightmap '{}'.", Name);
+
+            return false;
+        }
+
+        DirectX::TexMetadata Metadata{};
+        DirectX::ScratchImage Loaded{};
+        const HRESULT LoadResult{DirectX::LoadFromWICFile(Path.c_str(), DirectX::WIC_FLAGS_IGNORE_SRGB, &Metadata, Loaded)};
+
+        if (SUCCEEDED(InitializeResult)) {
+            CoUninitialize();
+        }
+
+        if (FAILED(LoadResult)) {
+            Error = std::format("Cannot read heightmap '{}'.", Name);
+
+            return false;
+        }
+
+        // 언리얼은 요청 해상도와 다르면 오류입니다. 우리는 컴포넌트로 나뉘는 크기인지 봅니다.
+        if (!IsComponentAligned(Metadata.width) || !IsComponentAligned(Metadata.height)) {
+            Error = std::format("Heightmap '{}' is {}x{}; each side must be 64n + 1 (65, 129, 257, 513, ...).", Name, Metadata.width, Metadata.height);
+
+            return false;
+        }
+
+        const DirectX::Image* Source{Loaded.GetImage(0, 0, 0)};
+        DirectX::ScratchImage Converted{};
+
+        if (Metadata.format != DXGI_FORMAT_R16_UNORM) {
+            const bool Gray{Metadata.format == DXGI_FORMAT_R8_UNORM};
+
+            // 언리얼 LandscapeFileFormatPng.cpp:63, 73과 같이 경고만 남기고 진행합니다.
+            if (!Gray) {
+                MACAW_LOG(LogLandscape, Warning, "Heightmap '{}' is not grayscale. It is converted by luminance and may not match the source.", Name);
+            } else {
+                MACAW_LOG(LogLandscape, Warning, "Heightmap '{}' is 8-bit. Heights have only 256 steps, so the terrain will look stepped. 16-bit is preferred.", Name);
+            }
+
+            // 8bit → 16bit UNORM 변환은 값 × 257입니다 (255 → 65535). 단계 수는 늘지 않습니다.
+            if (FAILED(DirectX::Convert(*Source, DXGI_FORMAT_R16_UNORM, DirectX::TEX_FILTER_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT, Converted))) {
+                Error = std::format("Cannot convert heightmap '{}' to 16-bit grayscale.", Name);
+
+                return false;
+            }
+
+            Source = Converted.GetImage(0, 0, 0);
+        }
+
+        const std::size_t Width{Metadata.width};
+        const std::size_t Height{Metadata.height};
+        Core::TArray<std::uint16_t> Raw(Width * Height);
+
+        // PNG 첫 줄 = 격자 Y 0. 한 줄의 바이트 수(rowPitch)가 Width × 2보다 클 수 있어 줄마다 복사합니다.
+        for (std::size_t Row{}; Row < Height; ++Row) {
+            std::memcpy(Raw.data() + Row * Width, Source->pixels + Row * Source->rowPitch, Width * sizeof(std::uint16_t));
+        }
+
+        Data.mWidth = static_cast<Int32>(Width);
+        Data.mHeight = static_cast<Int32>(Height);
+        Data.mRaw = std::move(Raw);
+
+        return true;
     }
 }

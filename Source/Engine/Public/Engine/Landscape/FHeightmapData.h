@@ -11,6 +11,7 @@
 #include "Core/Math/FVector2.h"
 
 #include <cstdint>
+#include <filesystem>
 
 namespace Engine {
 
@@ -71,6 +72,17 @@ namespace Engine {
      * @return 채워진 하이트맵입니다.
      */
     FHeightmapData MakeTestHeightmap();
+
+    /**
+     * @brief PNG 하이트맵을 읽어 mWidth·mHeight·mRaw를 채웁니다. 간격·높이 범위·원점은 건드리지 않습니다.
+     * @details 16bit 회색(R16_UNORM)이면 그대로 씁니다. 8bit나 컬러 PNG는 언리얼처럼 경고 로그를 남기고 16bit 회색으로 변환합니다.
+     *          8bit는 변환해도 256단계뿐이라 계단은 그대로 남습니다.
+     * @param[in] Path 읽을 PNG 파일 경로입니다.
+     * @param[in,out] Data 결과를 받을 하이트맵입니다. 실패하면 바뀌지 않습니다.
+     * @param[out] Error 실패 이유입니다.
+     * @return 읽기에 성공하고 가로·세로가 모두 64n + 1이면 true입니다.
+     */
+    bool LoadHeightmapPng(const std::filesystem::path& Path, FHeightmapData& Data, Core::FString& Error);
 
     /**
      * @brief Z-up 벡터를 Y-up 라이브러리(PhysX 하이트필드 로컬, Recast/Detour) 좌표로 바꿉니다.
