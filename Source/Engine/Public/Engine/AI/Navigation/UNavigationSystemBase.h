@@ -11,8 +11,8 @@
 
 #pragma once
 
-#include "Engine/Navigation/FNavAgentProperties.h"
-#include "Engine/Navigation/NavigationTypes.h"
+#include "Engine/AI/Navigation/FNavAgentProperties.h"
+#include "Engine/AI/Navigation/NavigationTypes.h"
 
 namespace Engine {
 

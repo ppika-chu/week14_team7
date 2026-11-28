@@ -13,7 +13,7 @@
 
 #include "Core/Math/FVector.h"
 #include "Engine/Component/UMovementComponent.h"
-#include "Engine/Navigation/FNavAgentProperties.h"
+#include "Engine/AI/Navigation/FNavAgentProperties.h"
 #include "UNavMovementComponent.generated.h"
 
 namespace Engine {

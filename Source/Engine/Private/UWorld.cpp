@@ -34,7 +34,7 @@
 #include "Core/Math/FRay.h"
 #include "Asset/FMeshData.h"
 #include "Engine/FSceneInterface.h"
-#include "Engine/AI/UNavigationSystemBase.h"
+#include "Engine/AI/Navigation/UNavigationSystemBase.h"
 #include "Engine/EPrimitiveType.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/NewObject.h"
@@ -667,6 +667,11 @@ namespace Engine {
         mActiveCamera = {};
         mInputTarget = {};
         mPlayerCameraManager = {};
+        // 언리얼 UNavigationSystemBase::CleanUp처럼 지우기 전에 정리 기회를 줍니다.
+        if (mNavigationSystem != nullptr) {
+            mNavigationSystem->CleanUp();
+        }
+
         mNavigationSystem.reset();
         mPersistentLevel.reset();
         mScene.reset();
