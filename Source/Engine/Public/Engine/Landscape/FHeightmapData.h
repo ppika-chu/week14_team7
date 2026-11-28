@@ -16,6 +16,7 @@
 #pragma once
 
 #include "Core/Types.h"
+#include "Core/Math/FVector.h"
 
 #include <algorithm>
 #include <cassert>
@@ -52,6 +53,30 @@ namespace Engine {
             assert(X >= 0 && X < mWidth && Y >= 0 && Y < mHeight && "FHeightmapData::GetLocalHeight: grid coordinate out of range");
 
             return static_cast<float>(GetRaw(X, Y)) / 65535.0f;
+        }
+
+        /**
+         * @brief 격자 칸의 로컬 공간 노멀을 중앙차분으로 구합니다.
+         * @details 이웃 번호를 격자 안으로 클램프하고, 기울기는 클램프한 두 번호 사이의 실제 거리로 나눕니다.
+         *          그래서 바깥 끝에서는 한쪽 차분이 되고 기울기가 반으로 줄지 않습니다.
+         *          컴포넌트 경계 정점도 하이트맵 전체를 보므로 양쪽 컴포넌트가 같은 노멀을 얻습니다.
+         *          Z 스케일을 넣지 않은 로컬 칸 공간 노멀이며, 월드 변환은 셰이더의 역전치 행렬이 맡습니다.
+         * @param[in] X 격자 열 번호이며 0 이상 mWidth 미만이어야 합니다.
+         * @param[in] Y 격자 줄 번호이며 0 이상 mHeight 미만이어야 합니다.
+         * @return 정규화한 로컬 공간 노멀입니다.
+         */
+        FVector GetLocalNormal(Int32 X, Int32 Y) const {
+            assert(X >= 0 && X < mWidth && Y >= 0 && Y < mHeight && "FHeightmapData::GetLocalNormal: grid coordinate out of range");
+
+            const Int32 L{std::max(X - 1, 0)};
+            const Int32 R{std::min(X + 1, mWidth - 1)};
+            const Int32 D{std::max(Y - 1, 0)};
+            const Int32 U{std::min(Y + 1, mHeight - 1)};
+            const float Dx{(GetLocalHeight(R, Y) - GetLocalHeight(L, Y)) / static_cast<float>(R - L)};
+            const float Dy{(GetLocalHeight(X, U) - GetLocalHeight(X, D)) / static_cast<float>(U - D)};
+            const float Length{std::sqrt(Dx * Dx + Dy * Dy + 1.0f)};
+
+            return FVector{-Dx / Length, -Dy / Length, 1.0f / Length};
         }
 
         /**
