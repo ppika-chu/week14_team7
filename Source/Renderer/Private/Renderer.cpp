@@ -44,6 +44,7 @@
 #include "FPostProcessResources.h"
 #include "FSkyResources.h"
 #include "FGridResources.h"
+#include "FLandscapeResources.h"
 #include "FEditorMeshConstants.h"
 #include "FTextRenderer.h"
 #include "FSpriteRenderer.h"
@@ -217,6 +218,7 @@ namespace Renderer {
         mPostProcessResources.reset();
         mSkyResources.reset();
         mGridResources.reset();
+        mLandscapeResources.reset();
 
         mOverlayLayout.Reset();
         mEditorMeshBuffer.Reset();
@@ -1003,6 +1005,7 @@ namespace Renderer {
         mPostProcessResources = std::make_unique<Renderer::FPostProcessResources>();
         mSkyResources = std::make_unique<Renderer::FSkyResources>();
         mGridResources = std::make_unique<Renderer::FGridResources>();
+        mLandscapeResources = std::make_unique<Renderer::FLandscapeResources>();
 
         if (!mShadowDepthPass->Initialize()) {
             return false;
@@ -1036,6 +1039,10 @@ namespace Renderer {
         }
 
         if (!mGridResources->Initialize(mDevice.Get())) {
+            return false;
+        }
+
+        if (!mLandscapeResources->Initialize(mDevice.Get())) {
             return false;
         }
 
@@ -1308,9 +1315,14 @@ namespace Renderer {
     /**
      * @brief 머티리얼별 GPU 파이프라인을 반환합니다.
      */
-    Renderer::FMaterialPipeline* Renderer::FRenderer::GetMaterialPipeline(const Asset::UMaterial& Material, Engine::EViewMode Mode, bool Skinned, bool ReceiveShadows, bool Cloth, bool ParticleMesh) {
+    const Renderer::FLandscapeResources* Renderer::FRenderer::GetLandscapeResources() const {
+        return mLandscapeResources.get();
+    }
+
+    Renderer::FMaterialPipeline* Renderer::FRenderer::GetMaterialPipeline(const Asset::UMaterial& Material, Engine::EViewMode Mode, bool Skinned, bool ReceiveShadows, bool Cloth, bool ParticleMesh, bool Landscape) {
         Cloth = Cloth && Skinned;
         ParticleMesh = ParticleMesh && !Skinned;
+        Landscape = Landscape && !Skinned && !ParticleMesh;
 
         if (Engine::IsBufferVisualization(Mode) && Mode != Engine::EViewMode::WorldNormal && Mode != Engine::EViewMode::SceneDepth) {
             Mode = Engine::EViewMode::Lit_Phong;
@@ -1334,9 +1346,10 @@ namespace Renderer {
         const bool NormalMap{Material.GetNormalMapTexture() != nullptr};
         const bool Translucent{Material.GetBlendMode() != Asset::EBlendMode::Opaque};
         const Renderer::EMeshPass Pass{Translucent ? Renderer::EMeshPass::TranslucencyMeshPass : Renderer::EMeshPass::OpaqueMeshPass};
-        const bool Instanced{!Skinned};
+        // 지형은 컴포넌트마다 정점 버퍼가 달라 묶어 그릴 수 없으므로 스키닝처럼 객체 상수 버퍼(b0)로 한 번씩 그립니다.
+        const bool Instanced{!Skinned && !Landscape};
         const auto ShaderHandle{Shader->GetHandle()};
-        const Core::FString Key{Shader->GetGuid().ToString() + "|" + std::to_string(ShaderHandle.mIndex) + ":" + std::to_string(ShaderHandle.mGeneration) + "|" + ShaderPath + "|" + Shader->GetEntryPoint() + (Shader->WritesGBuffer() ? "|GBuffer" : "|Forward") + (Material.IsTwoSided() ? "|TwoSided" : "|OneSided") + "|" + std::to_string(static_cast<Uint32>(PixelMode)) + (NormalMap ? "|NormalMap" : "|VertexNormal") + (Skinned ? "|Skinned" : ParticleMesh ? "|ParticleMesh" : "|Static") + (Cloth ? "|Cloth" : "") + (Shadowed ? "|Shadowed" : "|Unshadowed") + (Translucent ? "|Translucent" : "|Opaque")};
+        const Core::FString Key{Shader->GetGuid().ToString() + "|" + std::to_string(ShaderHandle.mIndex) + ":" + std::to_string(ShaderHandle.mGeneration) + "|" + ShaderPath + "|" + Shader->GetEntryPoint() + (Shader->WritesGBuffer() ? "|GBuffer" : "|Forward") + (Material.IsTwoSided() ? "|TwoSided" : "|OneSided") + "|" + std::to_string(static_cast<Uint32>(PixelMode)) + (NormalMap ? "|NormalMap" : "|VertexNormal") + (Skinned ? "|Skinned" : ParticleMesh ? "|ParticleMesh" : Landscape ? "|Landscape" : "|Static") + (Cloth ? "|Cloth" : "") + (Shadowed ? "|Shadowed" : "|Unshadowed") + (Translucent ? "|Translucent" : "|Opaque")};
         const auto Existing{mMaterialPipelines.find(Key)};
 
         if (Existing != mMaterialPipelines.end()) {
@@ -1347,7 +1360,7 @@ namespace Renderer {
             return nullptr;
         }
 
-        const std::filesystem::path VertexSource{mShaderDirectory / (ParticleMesh ? "ParticleMesh.vs.hlsl" : Skinned ? "SkinnedMesh.vs.hlsl" : "StaticMesh.vs.hlsl")};
+        const std::filesystem::path VertexSource{mShaderDirectory / (ParticleMesh ? "ParticleMesh.vs.hlsl" : Skinned ? "SkinnedMesh.vs.hlsl" : Landscape ? "LandscapeMesh.vs.hlsl" : "StaticMesh.vs.hlsl")};
         const bool OverridePixel{Mode == Engine::EViewMode::Unlit || Mode == Engine::EViewMode::WorldNormal};
         const bool WritesGBuffer{!mForwardShading && !Translucent && (Shader->WritesGBuffer() || OverridePixel)};
         Core::FString PathError{};
@@ -1372,6 +1385,11 @@ namespace Renderer {
 
         if (ParticleMesh) {
             VertexDescription.mMacros.push_back({"MACAW_PARTICLE_COLOR", "1"});
+        }
+
+        // 입력 레이아웃을 지형 정점 배치로 만들라는 표시입니다(FShaderInstance::CreateResources가 읽음).
+        if (Landscape) {
+            VertexDescription.mMacros.push_back({"MACAW_LANDSCAPE", "1"});
         }
 
         if (PixelMode == Engine::EViewMode::Lit_Gouraud) {
@@ -1839,7 +1857,17 @@ namespace Renderer {
                 LastMaterial = Command.mMaterial;
             }
 
-            if (LastMesh != Command.mMesh) {
+            if (Command.mMesh == nullptr && Command.mPrimitive->mProxy.mLandscape != nullptr) {
+                // 지형은 컴포넌트마다 정점 버퍼(슬롯 0)가 다르고 인덱스 버퍼는 FLandscapeResources 하나를 함께 씁니다.
+                if (SurfacePass) {
+                    Renderer::RendererStats::MeshBinds.Add();
+                }
+
+                Command.mPrimitive->mLandscapeVertices.Bind(mContext.Get(), 0);
+                mLandscapeResources->GetIndexBuffer().Bind(mContext.Get());
+
+                LastMesh = nullptr;
+            } else if (LastMesh != Command.mMesh) {
                 if (SurfacePass) {
                     Renderer::RendererStats::MeshBinds.Add();
                 }

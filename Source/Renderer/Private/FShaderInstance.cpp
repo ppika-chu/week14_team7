@@ -95,6 +95,17 @@ namespace Renderer {
 
         const bool DepthOnly{mPass == Renderer::EMeshPass::ShadowDepth};
         Core::TArray<D3D11_INPUT_ELEMENT_DESC> Elements{{"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0}};
+        const bool Landscape{std::ranges::any_of(Description.mMacros, [](const RenderCore::FShaderMacro& Macro) {
+            return Macro.mName == "MACAW_LANDSCAPE";
+        })};
+
+        // 지형 정점은 위치(0)·노멀(12)·UV(24)가 슬롯 0 한 버퍼에 섞여 있습니다(Engine::FLandscapeVertex, 32바이트).
+        // 정적 메시처럼 속성마다 슬롯을 나누지 않고, 인스턴스 데이터도 없습니다.
+        if (Landscape) {
+            if (!DepthOnly) {
+                Elements.insert(Elements.end(), {{"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0}});
+            }
+        } else {
 
         // 본 인덱스(uint4)와 가중치(float4)는 USkeletalMesh::CreateResources가 만든 별도 정점 버퍼에서 5번 슬롯으로 읽습니다.
         if (mSkinned) {
@@ -125,6 +136,7 @@ namespace Renderer {
                     Elements.push_back({"INSTANCE_PARTICLE_COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 4, static_cast<UINT>(offsetof(Renderer::FMeshInstanceData, mParticleColor)), D3D11_INPUT_PER_INSTANCE_DATA, 1});
                 }
             }
+        }
         }
 
         Microsoft::WRL::ComPtr<ID3D11VertexShader> Vertex{};

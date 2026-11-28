@@ -118,6 +118,20 @@ namespace Renderer {
         }};
 
         for (const Renderer::FScenePrimitive& Primitive : Scene.GetPrimitives()) {
+            // 지형은 메시가 없어 기본 메시(Plane)로 그려지지 않게 여기서 따로 처리합니다(파티클과 같은 이유).
+            if (Primitive.mProxy.mLandscape != nullptr) {
+                if (Includes(Primitive, Family) && IsVisible(ViewProjection, Primitive.mProxy.mBounds) && Primitive.mLandscapeVertices.IsCreated() && Primitive.mObjectBuffer.IsCreated()) {
+                    const auto PreviousCount{Commands.size()};
+                    AddLandscapeCommands(Primitive, Family, Commands);
+
+                    if (Commands.size() != PreviousCount) {
+                        ++Primitives;
+                    }
+                }
+
+                continue;
+            }
+
             if (Primitive.mProxy.mParticles != nullptr) {
                 if (GetType() != Renderer::EMeshPass::ShadowDepth && Includes(Primitive, Family)) {
                     AddParticleCommands(Primitive, Family, ViewProjection, Commands, Primitives);
@@ -156,6 +170,9 @@ namespace Renderer {
         });
 
         return true;
+    }
+
+    void Renderer::FMeshPass::AddLandscapeCommands(const Renderer::FScenePrimitive&, const Engine::FSceneViewFamily&, Core::TArray<Renderer::FMeshDrawCommand>&) {
     }
 
     Asset::UMaterial* Renderer::FMeshPass::ResolveMaterial(const Renderer::FScenePrimitive& Primitive, Index_t MaterialIndex, Asset::UMaterial* Default, const Engine::FParticleMeshBatch* ParticleBatch) {

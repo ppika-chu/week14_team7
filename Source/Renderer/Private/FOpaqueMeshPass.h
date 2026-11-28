@@ -58,6 +58,11 @@ namespace Renderer {
          */
         void AddCommands(const Renderer::FScenePrimitive& Primitive, Asset::UStaticMesh& Mesh, const Engine::FSceneViewFamily& Family, Core::TArray<Renderer::FMeshDrawCommand>& Commands, const Engine::FParticleMeshBatch* ParticleBatch) override;
 
+        /**
+         * @brief 지형 컴포넌트를 기본 머티리얼과 Landscape 파이프라인 변형으로 GBuffer에 그리는 명령을 추가합니다.
+         */
+        void AddLandscapeCommands(const Renderer::FScenePrimitive& Primitive, const Engine::FSceneViewFamily& Family, Core::TArray<Renderer::FMeshDrawCommand>& Commands) override;
+
     private:
         /**
          * @brief 머티리얼이 없거나 준비에 실패한 SubMesh가 쓰는 기본 머티리얼입니다.

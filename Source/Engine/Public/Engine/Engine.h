@@ -29,6 +29,7 @@ namespace RenderCore {
 namespace Engine {
 
     class AActor;
+    class INavigationSystemModule;
 
     class UWorld;
     class FProject;
@@ -66,9 +67,11 @@ namespace Engine {
         /**
          * @brief 렌더러를 연결하고 초기 월드 컨텍스트와 장면을 준비합니다.
          * @param[in,out] Renderer 뷰포트 및 엔진이 참조할 렌더러입니다.
+         * @param[in] NavigationSystemModule 월드마다 내비 시스템을 만들어 줄 모듈의 비소유 주소이며, nullptr이면 내비를 쓰지 않습니다.
          * @return 조건을 만족하거나 작업이 성공하면 true, 그렇지 않으면 false입니다.
+         * @note 내비 모듈을 첫 월드보다 먼저 받으므로, 모든 월드가 AdoptWorld에서 내비 시스템을 받습니다.
          */
-        virtual bool Initialize(RenderCore::IRendererModule* Renderer);
+        virtual bool Initialize(RenderCore::IRendererModule* Renderer, Engine::INavigationSystemModule* NavigationSystemModule);
 
         /**
          * @brief 종속 객체를 역순으로 정리하고 여러 번 호출해도 안전한 종료 상태로 만듭니다.
@@ -177,6 +180,12 @@ namespace Engine {
         RenderCore::IRendererModule* GetRenderer() const;
 
         /**
+         * @brief 연결된 내비 시스템 모듈을 반환합니다.
+         * @return 비소유 주소이며, 연결되지 않았으면 nullptr입니다.
+         */
+        Engine::INavigationSystemModule* GetNavigationSystemModule() const;
+
+        /**
          * @brief 엔진이 소유한 PhysX 런타임을 반환합니다.
          * @return 엔진 수명 동안 유효한 런타임의 참조입니다.
          */
@@ -278,6 +287,11 @@ namespace Engine {
          * @brief 연결된 렌더러의 비소유 주소입니다.
          */
         RenderCore::IRendererModule* mRenderer{};
+
+        /**
+         * @brief 월드마다 내비 시스템을 만들어 주는 모듈의 비소유 주소입니다.
+         */
+        Engine::INavigationSystemModule* mNavigationSystemModule{};
 
         /**
          * @brief 월드 교체 시 증가하는 컨텍스트 세대입니다.

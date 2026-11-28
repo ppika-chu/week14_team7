@@ -29,6 +29,7 @@ namespace Asset {
 
 namespace Engine {
     struct FParticleRenderData;
+    struct FLandscapeRenderData;
 }
 
 namespace Engine {
@@ -144,6 +145,11 @@ namespace Engine {
          * @brief 파티클 컴포넌트가 매 Tick 만든 그리기 데이터이며 파티클이 아니면 비어 있습니다.
          */
         std::shared_ptr<const Engine::FParticleRenderData> mParticles{};
+
+        /**
+         * @brief 지형 컴포넌트의 정점 65×65이며 지형이 아니면 비어 있습니다. 하이트맵이 바뀔 때만 새로 만듭니다.
+         */
+        std::shared_ptr<const Engine::FLandscapeRenderData> mLandscape{};
     };
 
 }
