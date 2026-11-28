@@ -188,6 +188,13 @@ namespace Renderer {
         void UploadCloth(Renderer::FScenePrimitive& Primitive);
 
         /**
+         * @brief 지형 정점을 GPU 정점 버퍼로 올립니다. 정점 데이터가 바뀌었을 때만 올립니다.
+         * @details 액터를 옮기면 프록시는 다시 오지만 mLandscape는 같은 객체라 건너뜁니다(UploadCloth의 개정 비교와 같은 역할).
+         * @param Primitive 갱신할 프리미티브입니다.
+         */
+        void UploadLandscape(Renderer::FScenePrimitive& Primitive);
+
+        /**
          * @brief 프록시가 그림자 깊이 패스에 그려지는 캐스터인지 검사합니다.
          * @param[in] Proxy 검사할 프리미티브 프록시입니다.
          * @return 그림자를 드리우는 메시 프리미티브이면 true입니다.

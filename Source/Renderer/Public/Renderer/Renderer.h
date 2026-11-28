@@ -45,6 +45,7 @@ namespace Renderer {
     class FPostProcessResources;
     class FSkyResources;
     class FGridResources;
+    class FLandscapeResources;
     class FScene;
     struct FPassTarget;
     struct FMeshPassParameters;
@@ -445,6 +446,11 @@ namespace Renderer {
          * @brief 에디터 그리드 셰이더와 GPU 상태의 소유 객체입니다.
          */
         std::unique_ptr<Renderer::FGridResources> mGridResources{};
+
+        /**
+         * @brief 모든 지형 컴포넌트가 함께 쓰는 인덱스 버퍼의 소유 객체입니다.
+         */
+        std::unique_ptr<Renderer::FLandscapeResources> mLandscapeResources{};
 
         /**
          * @brief 그림자 아틀라스와 관련 GPU 자원을 관리하는 소유 객체입니다.

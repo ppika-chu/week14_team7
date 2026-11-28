@@ -44,6 +44,7 @@
 #include "FPostProcessResources.h"
 #include "FSkyResources.h"
 #include "FGridResources.h"
+#include "FLandscapeResources.h"
 #include "FEditorMeshConstants.h"
 #include "FTextRenderer.h"
 #include "FSpriteRenderer.h"
@@ -217,6 +218,7 @@ namespace Renderer {
         mPostProcessResources.reset();
         mSkyResources.reset();
         mGridResources.reset();
+        mLandscapeResources.reset();
 
         mOverlayLayout.Reset();
         mEditorMeshBuffer.Reset();
@@ -1003,6 +1005,7 @@ namespace Renderer {
         mPostProcessResources = std::make_unique<Renderer::FPostProcessResources>();
         mSkyResources = std::make_unique<Renderer::FSkyResources>();
         mGridResources = std::make_unique<Renderer::FGridResources>();
+        mLandscapeResources = std::make_unique<Renderer::FLandscapeResources>();
 
         if (!mShadowDepthPass->Initialize()) {
             return false;
@@ -1036,6 +1039,10 @@ namespace Renderer {
         }
 
         if (!mGridResources->Initialize(mDevice.Get())) {
+            return false;
+        }
+
+        if (!mLandscapeResources->Initialize(mDevice.Get())) {
             return false;
         }
 
