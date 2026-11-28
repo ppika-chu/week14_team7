@@ -148,7 +148,7 @@ namespace Engine {
 
         for (const auto& Component : GetComponents()) {
             if (auto* Landscape{CoreUObject::Cast<Engine::ULandscapeComponent>(Component.get())}; Landscape != nullptr) {
-                Landscape->UpdateCachedLocalBox(*mHeightmap);
+                Landscape->UpdateFromHeightmap(*mHeightmap);
             }
         }
     }
@@ -211,7 +211,7 @@ namespace Engine {
                 auto Component{CoreUObject::NewObject<Engine::ULandscapeComponent>()};
                 Component->SetName(std::format("LandscapeComponent_{}_{}", BaseX / Quads, BaseY / Quads));
                 Component->SetSectionBase(BaseX, BaseY);
-                Component->UpdateCachedLocalBox(*mHeightmap);
+                Component->UpdateFromHeightmap(*mHeightmap);
 
                 // 시작 칸만큼 로컬에서 이동한 뒤 루트 변환을 적용합니다. 스케일 2면 64칸 = 128m 떨어집니다.
                 const FTransform Offset{FVector{static_cast<float>(BaseX), static_cast<float>(BaseY), 0.0f}, FQuat{}, FVector{1.0f, 1.0f, 1.0f}};

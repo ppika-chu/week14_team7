@@ -1,0 +1,52 @@
+/**
+ * @file FLandscapeRenderData.h
+ * @brief 지형 컴포넌트 하나를 그리는 데 필요한 CPU 정점 데이터입니다. 렌더러가 정점 버퍼로 올립니다.
+ * @ingroup Engine
+ */
+
+#pragma once
+
+#include "Core/Types.h"
+#include "Core/Math/FVector.h"
+#include "Core/Math/FVector2.h"
+
+namespace Engine {
+
+    /**
+     * @brief 지형 정점 하나입니다. 32바이트입니다.
+     * @details 언리얼은 칸 번호 4바이트(LandscapeRender.h:298)만 두고 높이·노멀을 정점 셰이더가 하이트맵 텍스처에서 읽습니다.
+     *          우리는 높이·노멀을 CPU에서 계산해 넣습니다(단순화). 그래서 렌더·충돌·내비가 같은 S2 함수의 값을 씁니다.
+     */
+    struct FLandscapeVertex {
+        /**
+         * @brief 컴포넌트 로컬 위치입니다. X, Y는 0 ~ 64(칸), Z는 로컬 높이입니다. 월드로는 컴포넌트 변환이 옮깁니다.
+         */
+        FVector mPosition{};
+
+        /**
+         * @brief 로컬 정점 노멀입니다(FHeightmapData::GetGridNormal).
+         */
+        FVector mNormal{0.0f, 0.0f, 1.0f};
+
+        /**
+         * @brief 지형 전체에 0 ~ 1로 펼친 UV입니다. 스플랫맵(레이어 가중치) 한 장을 지형 전체에 씌울 때 씁니다.
+         */
+        FVector2 mSplatUV{};
+    };
+
+    /**
+     * @brief 지형 컴포넌트 하나의 정점 목록입니다. 인덱스는 BuildLandscapeTriangles로 만든 목록을 모든 컴포넌트가 함께 씁니다.
+     */
+    struct FLandscapeRenderData {
+        /**
+         * @brief 한 변의 정점 수입니다. 칸 64개 + 1 = 65입니다.
+         */
+        Int32 mSizeVerts{};
+
+        /**
+         * @brief mVertices[Y * mSizeVerts + X] 순서의 정점입니다. 예: 65 × 65 = 4,225개.
+         */
+        Core::TArray<Engine::FLandscapeVertex> mVertices;
+    };
+
+}

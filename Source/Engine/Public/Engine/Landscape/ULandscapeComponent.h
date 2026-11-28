@@ -10,11 +10,14 @@
 #include "Core/Math/FBox.h"
 #include "Engine/Component/UPrimitiveComponent.h"
 
+#include <memory>
+
 #include "ULandscapeComponent.generated.h"
 
 namespace Engine {
 
     struct FHeightmapData;
+    struct FLandscapeRenderData;
 
     /**
      * @brief 지형의 64×64칸 한 덩어리입니다. 언리얼 ULandscapeComponent와 같은 역할입니다.
@@ -46,13 +49,13 @@ namespace Engine {
 
     public:
         /**
-         * @brief 기본 프리미티브 종류입니다. 지형은 S3-4부터 전용 데이터로 그리므로 이 값은 쓰지 않습니다.
+         * @brief 기본 프리미티브 종류입니다. 지형은 전용 데이터(mLandscape)로 그리므로 이 값은 쓰지 않습니다.
          * @return Plane입니다.
          */
         Engine::EPrimitiveType GetPrimitiveType() const override;
 
         /**
-         * @brief 아직 그리지 않습니다. 켜면 기본 메시(큐브)가 그려지므로 S3-4에서 지형 데이터를 넣을 때 켭니다.
+         * @brief 아직 그리지 않습니다. 렌더러가 mLandscape를 모르는 지금 켜면 기본 메시가 그려지므로, 지형 패스가 생기는 S3-6에서 켭니다.
          * @return false입니다.
          */
         bool ShouldCreateRenderState() const override;
@@ -62,6 +65,12 @@ namespace Engine {
          * @return 월드 공간의 축 정렬 경계 상자입니다.
          */
         FBox GetWorldBounds() const override;
+
+        /**
+         * @brief 기본 프록시에 지형 정점을 붙입니다(UParticleSystemComponent::CreateSceneProxy가 mParticles를 붙이는 것과 같음).
+         * @return mLandscape가 채워진 프록시입니다.
+         */
+        Engine::FPrimitiveSceneProxy CreateSceneProxy() const override;
 
         /**
          * @brief 지형 전체에서 이 컴포넌트가 시작하는 칸 X입니다. 예: 오른쪽 덩어리면 64입니다.
@@ -81,10 +90,16 @@ namespace Engine {
         void SetSectionBase(Int32 X, Int32 Y);
 
         /**
-         * @brief 하이트맵에서 이 덩어리(정점 65×65)의 최소·최대 높이를 찾아 로컬 경계 상자를 다시 만듭니다(언리얼 CachedLocalBox).
+         * @brief 하이트맵에서 이 덩어리(정점 65×65)의 정점과 로컬 경계 상자(언리얼 CachedLocalBox)를 다시 만듭니다.
+         * @details 하이트맵이 바뀔 때만 부릅니다. 액터를 옮기면 정점은 그대로이고 행렬만 바뀝니다.
          * @param[in] Heightmap 지형 전체 하이트맵입니다.
          */
-        void UpdateCachedLocalBox(const Engine::FHeightmapData& Heightmap);
+        void UpdateFromHeightmap(const Engine::FHeightmapData& Heightmap);
+
+        /**
+         * @brief 마지막으로 만든 정점 데이터입니다. 이 덩어리가 하이트맵 밖이면 정점이 비어 있습니다.
+         */
+        const std::shared_ptr<const Engine::FLandscapeRenderData>& GetRenderData() const;
 
         /**
          * @brief 로컬 경계 상자입니다. X, Y는 0 ~ 64, Z는 이 덩어리의 최소 ~ 최대 로컬 높이입니다.
@@ -109,6 +124,11 @@ namespace Engine {
          */
         UPROPERTY(Serialize)
         Int32 mSectionBaseY{};
+
+        /**
+         * @brief 렌더러로 넘길 정점입니다. 하이트맵에서 다시 만들 수 있어 저장하지 않습니다.
+         */
+        std::shared_ptr<const Engine::FLandscapeRenderData> mRenderData{};
 
         /**
          * @brief 로컬 경계 상자입니다. 하이트맵에서 다시 만들 수 있어 저장하지 않습니다.
