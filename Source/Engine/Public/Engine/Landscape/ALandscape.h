@@ -79,9 +79,16 @@ namespace Engine {
         /**
          * @brief 저장된 경로에서 하이트맵을 다시 읽습니다. 실패하면 경고를 남기고 테스트 하이트맵을 씁니다.
          * @details 경로를 실제 파일 위치로 바꾸려면 월드의 에셋 관리자가 필요해서, 월드가 없으면 테스트 하이트맵만 만듭니다.
-         *          S3-2의 ULandscapeComponent가 월드에 등록될 때 이 함수를 부릅니다(UMeshComponent::OnRegister → ResolveMesh와 같은 방식).
+         *          읽은 뒤 기존 컴포넌트의 경계 상자를 갱신합니다.
          */
         void ResolveHeightmap();
+
+        /**
+         * @brief 월드의 에셋 관리자로 아직 읽지 않았으면 한 번 읽습니다. ULandscapeComponent::OnRegister가 부릅니다.
+         * @details 컴포넌트 4개가 차례로 등록되어도 파일은 한 번만 읽습니다(UMeshComponent::OnRegister → ResolveMesh와 같은 시점).
+         *          등록 도중에는 컴포넌트 목록을 바꿀 수 없어, 저장된 컴포넌트 수가 하이트맵과 다르면 경고만 남깁니다.
+         */
+        void EnsureHeightmapResolved();
 
         /**
          * @brief 지형·충돌·내비가 함께 읽는 높이 데이터입니다.
@@ -108,6 +115,24 @@ namespace Engine {
 
     private:
         /**
+         * @brief 하이트맵이 실제 내용(경로가 비었거나 Content 파일을 읽음)인지입니다. 월드 없이 만든 임시 테스트 지형이면 false입니다.
+         */
+        bool IsHeightmapFinal() const;
+
+        /**
+         * @brief 기존 ULandscapeComponent를 모두 지우고 하이트맵 크기에 맞게 다시 만듭니다.
+         * @details 컴포넌트 수 = (가로 − 1) / 64 × (세로 − 1) / 64. 예: 129×129 → 2×2 = 4개.
+         *          컴포넌트 위치 = 시작 칸만큼 이동 × 루트 변환(언리얼 SetRelativeLocation(SectionBase)).
+         *          루트가 없거나 하이트맵이 임시(IsHeightmapFinal false)면 아무것도 하지 않습니다. 씬을 열 때는 저장된 컴포넌트를 그대로 씁니다.
+         */
+        void RebuildComponents();
+
+        /**
+         * @brief 하이트맵 크기에 맞는 컴포넌트 수입니다.
+         */
+        Int32 GetExpectedComponentCount() const;
+
+        /**
          * @brief 하이트맵 파일의 Content 기준 경로입니다. 비어 있으면 테스트 하이트맵을 씁니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Landscape", Name = "Heightmap", Getter = GetHeightmapPath, Setter = SetHeightmapPath)
@@ -123,6 +148,11 @@ namespace Engine {
          * @brief 읽은 높이 데이터 한 벌입니다. 렌더·충돌·내비가 같은 데이터를 공유하도록 shared_ptr로 둡니다.
          */
         std::shared_ptr<Engine::FHeightmapData> mHeightmap;
+
+        /**
+         * @brief 마지막 ResolveHeightmap이 월드의 에셋 관리자를 쓸 수 있었는지입니다.
+         */
+        bool mResolvedWithAssets{};
     };
 
 }

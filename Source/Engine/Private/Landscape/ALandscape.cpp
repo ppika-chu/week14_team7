@@ -13,8 +13,11 @@
 #include "Engine/UWorld.h"
 #include "Engine/Component/USceneComponent.h"
 #include "CoreUObject/Reflection/NewObject.h"
+#include "CoreUObject/Reflection/Cast.h"
+#include "Engine/Landscape/ULandscapeComponent.h"
 
 #include <cmath>
+#include <format>
 #include <utility>
 
 namespace Engine {
@@ -55,7 +58,13 @@ namespace Engine {
         auto Root{CoreUObject::NewObject<Engine::USceneComponent>()};
         Root->SetName("Root");
 
-        return AddComponent(std::move(Root));
+        if (!AddComponent(std::move(Root))) {
+            return false;
+        }
+
+        RebuildComponents();
+
+        return true;
     }
 
     const Core::FString& Engine::ALandscape::GetHeightmapPath() const {
@@ -76,9 +85,15 @@ namespace Engine {
             return false;
         }
 
+        // 같은 경로를 다시 넣으면(씬 열기 포함) 저장된 컴포넌트를 그대로 둡니다(UStaticMeshComponent::SetMeshPath와 같은 검사).
+        if (mHeightmapPath == Path && IsHeightmapFinal()) {
+            return true;
+        }
+
         mHeightmapPath = Path;
 
         ResolveHeightmap();
+        RebuildComponents();
 
         return true;
     }
@@ -129,6 +144,82 @@ namespace Engine {
         }
 
         mHeightmap = std::move(Data);
+        mResolvedWithAssets = Assets != nullptr;
+
+        for (const auto& Component : GetComponents()) {
+            if (auto* Landscape{CoreUObject::Cast<Engine::ULandscapeComponent>(Component.get())}; Landscape != nullptr) {
+                Landscape->UpdateCachedLocalBox(*mHeightmap);
+            }
+        }
+    }
+
+    void Engine::ALandscape::EnsureHeightmapResolved() {
+        if (mResolvedWithAssets || GetWorld() == nullptr || GetWorld()->GetAssets() == nullptr) {
+            return;
+        }
+
+        ResolveHeightmap();
+
+        Int32 Count{};
+
+        for (const auto& Component : GetComponents()) {
+            Count += Component->IsA(Engine::ULandscapeComponent::StaticClass()) ? 1 : 0;
+        }
+
+        if (Count != GetExpectedComponentCount()) {
+            Core::ErrorHandler::Report("Landscape", std::format("Heightmap '{}' needs {} components but the scene has {}. Clear the heightmap path and set it again to rebuild them.", mHeightmapPath, GetExpectedComponentCount(), Count), Core::ErrorHandler::EErrorLevel::Warning);
+        }
+    }
+
+    bool Engine::ALandscape::IsHeightmapFinal() const {
+        return mHeightmapPath.empty() || mResolvedWithAssets;
+    }
+
+    Int32 Engine::ALandscape::GetExpectedComponentCount() const {
+        const Int32 Quads{Engine::ULandscapeComponent::ComponentSizeQuads};
+
+        return ((mHeightmap->mWidth - 1) / Quads) * ((mHeightmap->mHeight - 1) / Quads);
+    }
+
+    /**
+     * @brief 예: 129×129, 액터 위치 (100, 0, 0), 스케일 1 → 시작 칸 (0,0) (64,0) (0,64) (64,64), 컴포넌트 위치 (100,0) (164,0) (100,64) (164,64).
+     */
+    void Engine::ALandscape::RebuildComponents() {
+        Engine::USceneComponent* Root{GetRootComponent()};
+
+        if (Root == nullptr || !IsHeightmapFinal()) {
+            return;
+        }
+
+        Core::TArray<Engine::UActorComponent*> Old{};
+
+        for (const auto& Component : GetComponents()) {
+            if (Component->IsA(Engine::ULandscapeComponent::StaticClass())) {
+                Old.push_back(Component.get());
+            }
+        }
+
+        for (Engine::UActorComponent* Component : Old) {
+            RemoveComponent(Component);
+        }
+
+        const Int32 Quads{Engine::ULandscapeComponent::ComponentSizeQuads};
+        const FTransform RootTransform{Root->GetTransform()};
+
+        for (Int32 BaseY{}; BaseY + Quads < mHeightmap->mHeight; BaseY += Quads) {
+            for (Int32 BaseX{}; BaseX + Quads < mHeightmap->mWidth; BaseX += Quads) {
+                auto Component{CoreUObject::NewObject<Engine::ULandscapeComponent>()};
+                Component->SetName(std::format("LandscapeComponent_{}_{}", BaseX / Quads, BaseY / Quads));
+                Component->SetSectionBase(BaseX, BaseY);
+                Component->UpdateCachedLocalBox(*mHeightmap);
+
+                // 시작 칸만큼 로컬에서 이동한 뒤 루트 변환을 적용합니다. 스케일 2면 64칸 = 128m 떨어집니다.
+                const FTransform Offset{FVector{static_cast<float>(BaseX), static_cast<float>(BaseY), 0.0f}, FQuat{}, FVector{1.0f, 1.0f, 1.0f}};
+                Component->SetTransform(Offset * RootTransform);
+
+                AddComponent(std::move(Component));
+            }
+        }
     }
 
     const std::shared_ptr<Engine::FHeightmapData>& Engine::ALandscape::GetHeightmap() const {
