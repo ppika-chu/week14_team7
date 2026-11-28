@@ -27,7 +27,7 @@ namespace Engine {
     }
 
     bool Engine::ULandscapeComponent::ShouldCreateRenderState() const {
-        return false;
+        return mRenderData != nullptr && !mRenderData->mVertices.empty();
     }
 
     /**

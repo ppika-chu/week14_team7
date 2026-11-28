@@ -281,8 +281,15 @@ namespace Renderer {
          * @return 대상의 비소유 주소이며, 없거나 유효하지 않으면 nullptr입니다.
          * @param[in] ReceiveShadows 그림자 수신 셰이더 변형의 사용 여부입니다.
          * @param[in] Cloth 스키닝한 정점을 천 입자 위치로 옮기는 변형을 선택하려면 true이며 Skinned가 true일 때만 씁니다.
+         * @param[in] Landscape 지형 정점(위치·노멀·UV 한 버퍼)을 읽는 LandscapeMesh.vs.hlsl 변형을 선택하려면 true입니다. 인스턴싱하지 않습니다.
          */
-        Renderer::FMaterialPipeline* GetMaterialPipeline(const Asset::UMaterial& Material, Engine::EViewMode Mode = Engine::EViewMode::Lit_Phong, bool Skinned = false, bool ReceiveShadows = true, bool Cloth = false, bool ParticleMesh = false);
+        Renderer::FMaterialPipeline* GetMaterialPipeline(const Asset::UMaterial& Material, Engine::EViewMode Mode = Engine::EViewMode::Lit_Phong, bool Skinned = false, bool ReceiveShadows = true, bool Cloth = false, bool ParticleMesh = false, bool Landscape = false);
+
+        /**
+         * @brief 모든 지형 컴포넌트가 함께 쓰는 인덱스 버퍼입니다.
+         * @return 렌더러가 초기화되기 전이면 nullptr입니다.
+         */
+        const Renderer::FLandscapeResources* GetLandscapeResources() const;
 
         /**
          * @brief 그림자 아틀라스 깊이 패스에 사용할 깊이 전용 파이프라인을 반환합니다.

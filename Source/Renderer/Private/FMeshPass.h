@@ -115,6 +115,15 @@ namespace Renderer {
          */
         virtual void AddCommands(const Renderer::FScenePrimitive& Primitive, Asset::UStaticMesh& Mesh, const Engine::FSceneViewFamily& Family, Core::TArray<Renderer::FMeshDrawCommand>& Commands, const Engine::FParticleMeshBatch* ParticleBatch) = 0;
 
+        /**
+         * @brief 지형 컴포넌트 하나의 드로 명령을 추가합니다. 메시가 없고 정점 버퍼·공유 인덱스 버퍼로 그립니다.
+         * @details 기본은 아무것도 추가하지 않습니다. 지형을 그리는 패스만 재정의합니다.
+         * @param[in] Primitive mLandscape와 정점 버퍼가 준비된 렌더 프리미티브입니다.
+         * @param[in] Family 표시 모드를 가진 현재 뷰 요청입니다.
+         * @param[in,out] Commands 드로 명령을 추가할 목록입니다.
+         */
+        virtual void AddLandscapeCommands(const Renderer::FScenePrimitive& Primitive, const Engine::FSceneViewFamily& Family, Core::TArray<Renderer::FMeshDrawCommand>& Commands);
+
         static Asset::UMaterial* ResolveMaterial(const Renderer::FScenePrimitive& Primitive, Index_t MaterialIndex, Asset::UMaterial* Default, const Engine::FParticleMeshBatch* ParticleBatch);
 
         /**

@@ -55,8 +55,8 @@ namespace Engine {
         Engine::EPrimitiveType GetPrimitiveType() const override;
 
         /**
-         * @brief 아직 그리지 않습니다. 렌더러가 mLandscape를 모르는 지금 켜면 기본 메시가 그려지므로, 지형 패스가 생기는 S3-6에서 켭니다.
-         * @return false입니다.
+         * @brief 정점이 있으면 그립니다. 렌더러는 mLandscape가 있는 프리미티브를 기본 메시 대신 지형 정점으로 그립니다(FMeshPass::BuildCommands).
+         * @return 정점 데이터가 있으면 true입니다.
          */
         bool ShouldCreateRenderState() const override;
 

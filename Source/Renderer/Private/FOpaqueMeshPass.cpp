@@ -9,6 +9,7 @@
 
 #include "FScenePrimitive.h"
 #include "Renderer/Renderer.h"
+#include "FLandscapeResources.h"
 #include "Asset/UMaterial.h"
 #include "Asset/UStaticMesh.h"
 #include "Engine/FSceneViewFamily.h"
@@ -75,6 +76,30 @@ namespace Renderer {
             if (Pipeline != nullptr) {
                 Commands.emplace_back(Pipeline, Material, &Mesh, &Primitive, SubMesh.GetFirstIndex(), SubMesh.GetIndexCount(), ClothAssetIndex);
             }
+        }
+    }
+
+    /**
+     * @brief 머티리얼 슬롯이 없으므로 프록시 머티리얼이 없으면 기본 머티리얼을 씁니다. 인덱스는 0번부터 공유 버퍼 전체(24,576개)입니다.
+     */
+    void Renderer::FOpaqueMeshPass::AddLandscapeCommands(const Renderer::FScenePrimitive& Primitive, const Engine::FSceneViewFamily& Family, Core::TArray<Renderer::FMeshDrawCommand>& Commands) {
+        const Renderer::FLandscapeResources* Resources{mRenderer->GetLandscapeResources()};
+
+        if (Resources == nullptr || Resources->GetIndexCount() == 0) {
+            return;
+        }
+
+        const bool ReceiveShadows{Family.mShowFlags.mShadows && Primitive.mProxy.mReceiveShadow};
+        Asset::UMaterial* Material{ResolveMaterial(Primitive, 0, mDefaultMaterial.Get(), nullptr)};
+
+        if (Material->GetBlendMode() != Asset::EBlendMode::Opaque || !Material->CreateResources(mDevice, mContext)) {
+            Material = mDefaultMaterial;
+        }
+
+        Renderer::FMaterialPipeline* Pipeline{mRenderer->GetMaterialPipeline(*Material, Family.mViewMode, false, ReceiveShadows, false, false, true)};
+
+        if (Pipeline != nullptr) {
+            Commands.emplace_back(Pipeline, Material, nullptr, &Primitive, 0, Resources->GetIndexCount());
         }
     }
 
