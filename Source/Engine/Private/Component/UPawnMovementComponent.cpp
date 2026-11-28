@@ -13,7 +13,7 @@ namespace Engine {
 
     void UPawnMovementComponent::SetUpdatedComponent(Engine::USceneComponent* Component) {
         if (Component == nullptr || CanUseUpdatedComponent(*Component)) {
-            Engine::UMovementComponent::SetUpdatedComponent(Component);
+            Engine::UNavMovementComponent::SetUpdatedComponent(Component);
         }
     }
 
