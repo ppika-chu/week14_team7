@@ -30,30 +30,78 @@ namespace Engine {
         return mMinHeight + static_cast<float>(Raw) / 65535.0f * mHeightRange;
     }
 
+    namespace {
+
+        /** @brief 월드 위치가 들어 있는 칸 번호와 칸 안 위치(0~1)입니다. */
+        struct FCellLocation {
+            Int32 mX{};
+            Int32 mY{};
+            float mFX{};
+            float mFY{};
+        };
+
+        /**
+         * @brief 월드 XY가 들어 있는 칸을 찾습니다. 높이 질의와 노멀 질의가 함께 씁니다.
+         * @return 지형 범위 밖이거나 데이터가 비었으면 nullopt입니다.
+         */
+        std::optional<FCellLocation> LocateCell(const FHeightmapData& Data, const FVector2& WorldXY) {
+            if (Data.mWidth < 2 || Data.mHeight < 2 || Data.mSpacing <= 0.0f || Data.mRaw.size() != static_cast<Index_t>(Data.mWidth) * static_cast<Index_t>(Data.mHeight)) {
+                return std::nullopt;
+            }
+
+            // 월드 → 격자 실수 좌표. 예: 원점 −64, 간격 1, 월드 X −53.5 → 격자 10.5
+            const float GridX{(WorldXY.x - Data.mOrigin.x) / Data.mSpacing};
+            const float GridY{(WorldXY.y - Data.mOrigin.y) / Data.mSpacing};
+            const auto MaxX{static_cast<float>(Data.mWidth - 1)};
+            const auto MaxY{static_cast<float>(Data.mHeight - 1)};
+
+            // !(0 ≤ G ≤ Max) 꼴로 써서 NaN도 범위 밖으로 처리합니다.
+            if (!(GridX >= 0.0f && GridX <= MaxX && GridY >= 0.0f && GridY <= MaxY)) {
+                return std::nullopt;
+            }
+
+            // 칸 번호. 오른쪽·위 끝 경계(Grid == Max)에서는 마지막 칸으로 붙여 X + 1이 넘치지 않게 합니다.
+            const Int32 X{std::min(static_cast<Int32>(GridX), Data.mWidth - 2)};
+            const Int32 Y{std::min(static_cast<Int32>(GridY), Data.mHeight - 2)};
+
+            // 칸 안 위치 0~1. 예: 10.5 → 칸 10, FX 0.5
+            return FCellLocation{X, Y, GridX - static_cast<float>(X), GridY - static_cast<float>(Y)};
+        }
+
+        /**
+         * @brief 기울기로 위를 향하는 면 노멀을 만듭니다.
+         * @details 면이 z = 상수 + A·FX + B·FY(격자 단위)이면 월드 기울기는 A / 간격, B / 간격이고 노멀은 (−A/간격, −B/간격, 1)을 정규화한 값입니다.
+         *          두 변의 외적과 같은 결과입니다. 예: A 0, B 4, 간격 1 → (0, −0.97, 0.24)
+         */
+        FVector MakeFaceNormal(float A, float B, float Spacing) {
+            return FVector{-A / Spacing, -B / Spacing, 1.0f}.Normalized();
+        }
+
+        /** @brief 칸 (X, Y)의 오른쪽 아래 삼각형 (0,0) (1,0) (1,1)의 면 노멀입니다. 언리얼 FaceNormal1과 같은 삼각형입니다. */
+        FVector LowerTriangleNormal(const FHeightmapData& Data, Int32 X, Int32 Y) {
+            const float H00{Data.GetGridHeight(X, Y)};
+            const float H10{Data.GetGridHeight(X + 1, Y)};
+            const float H11{Data.GetGridHeight(X + 1, Y + 1)};
+            return MakeFaceNormal(H10 - H00, H11 - H10, Data.mSpacing);
+        }
+
+        /** @brief 칸 (X, Y)의 왼쪽 위 삼각형 (0,0) (1,1) (0,1)의 면 노멀입니다. 언리얼 FaceNormal2와 같은 삼각형입니다. */
+        FVector UpperTriangleNormal(const FHeightmapData& Data, Int32 X, Int32 Y) {
+            const float H00{Data.GetGridHeight(X, Y)};
+            const float H01{Data.GetGridHeight(X, Y + 1)};
+            const float H11{Data.GetGridHeight(X + 1, Y + 1)};
+            return MakeFaceNormal(H11 - H01, H01 - H00, Data.mSpacing);
+        }
+    }
+
     std::optional<float> FHeightmapData::GetHeightAtLocation(const FVector2& WorldXY) const {
-        if (mWidth < 2 || mHeight < 2 || mSpacing <= 0.0f || mRaw.size() != static_cast<Index_t>(mWidth) * static_cast<Index_t>(mHeight)) {
+        const std::optional<FCellLocation> Cell{LocateCell(*this, WorldXY)};
+
+        if (!Cell) {
             return std::nullopt;
         }
 
-        // 월드 → 격자 실수 좌표. 예: 원점 −64, 간격 1, 월드 X −53.5 → 격자 10.5
-        const float GridX{(WorldXY.x - mOrigin.x) / mSpacing};
-        const float GridY{(WorldXY.y - mOrigin.y) / mSpacing};
-        const auto MaxX{static_cast<float>(mWidth - 1)};
-        const auto MaxY{static_cast<float>(mHeight - 1)};
-
-        // !(0 ≤ G ≤ Max) 꼴로 써서 NaN도 범위 밖으로 처리합니다.
-        if (!(GridX >= 0.0f && GridX <= MaxX && GridY >= 0.0f && GridY <= MaxY)) {
-            return std::nullopt;
-        }
-
-        // 칸 번호. 오른쪽·위 끝 경계(Grid == Max)에서는 마지막 칸으로 붙여 X + 1이 넘치지 않게 합니다.
-        const Int32 X{std::min(static_cast<Int32>(GridX), mWidth - 2)};
-        const Int32 Y{std::min(static_cast<Int32>(GridY), mHeight - 2)};
-
-        // 칸 안 위치 0~1. 예: 10.5 → 칸 10, FX 0.5
-        const float FX{GridX - static_cast<float>(X)};
-        const float FY{GridY - static_cast<float>(Y)};
-
+        const auto [X, Y, FX, FY]{*Cell};
         const float H00{GetGridHeight(X, Y)};
         const float H10{GetGridHeight(X + 1, Y)};
         const float H01{GetGridHeight(X, Y + 1)};
@@ -67,6 +115,48 @@ namespace Engine {
 
         // 왼쪽 위 삼각형 (0,0) (1,1) (0,1)
         return H00 + (H11 - H01) * FX + (H01 - H00) * FY;
+    }
+
+    std::optional<FVector> FHeightmapData::GetNormalAtLocation(const FVector2& WorldXY) const {
+        const std::optional<FCellLocation> Cell{LocateCell(*this, WorldXY)};
+
+        if (!Cell) {
+            return std::nullopt;
+        }
+
+        // 높이 질의와 같은 삼각형의 면 노멀입니다 (언리얼 Chaos HeightField.cpp:935). 삼각형 하나 안에서는 어디서나 같습니다.
+        return Cell->mFX >= Cell->mFY ? LowerTriangleNormal(*this, Cell->mX, Cell->mY) : UpperTriangleNormal(*this, Cell->mX, Cell->mY);
+    }
+
+    FVector FHeightmapData::GetGridNormal(Int32 X, Int32 Y) const {
+        // 이 점에 붙은 삼각형의 면 노멀을 모두 더합니다 (언리얼 LandscapeEditInterface.cpp:300-307).
+        // 점 (X, Y)를 꼭짓점으로 쓰는 칸은 최대 4개이고, 칸마다 이 점이 어느 모서리인지에 따라 붙은 삼각형이 다릅니다.
+        //   칸 (X,   Y  ): 이 점 = 왼쪽 아래(00) → 두 삼각형 모두
+        //   칸 (X−1, Y  ): 이 점 = 오른쪽 아래(10) → 오른쪽 아래 삼각형만
+        //   칸 (X,   Y−1): 이 점 = 왼쪽 위(01)   → 왼쪽 위 삼각형만
+        //   칸 (X−1, Y−1): 이 점 = 오른쪽 위(11) → 두 삼각형 모두
+        // 안쪽 점은 삼각형 6개, 테두리 점은 그보다 적습니다.
+        const auto HasCell{[this](Int32 CellX, Int32 CellY) { return CellX >= 0 && CellY >= 0 && CellX <= mWidth - 2 && CellY <= mHeight - 2; }};
+        FVector Sum{};
+
+        if (HasCell(X, Y)) {
+            Sum += LowerTriangleNormal(*this, X, Y) + UpperTriangleNormal(*this, X, Y);
+        }
+
+        if (HasCell(X - 1, Y)) {
+            Sum += LowerTriangleNormal(*this, X - 1, Y);
+        }
+
+        if (HasCell(X, Y - 1)) {
+            Sum += UpperTriangleNormal(*this, X, Y - 1);
+        }
+
+        if (HasCell(X - 1, Y - 1)) {
+            Sum += LowerTriangleNormal(*this, X - 1, Y - 1) + UpperTriangleNormal(*this, X - 1, Y - 1);
+        }
+
+        // 붙은 삼각형이 없으면(1×1 같은 잘못된 데이터) 평지로 둡니다.
+        return Sum.Normalize() ? Sum : FVector{0.0f, 0.0f, 1.0f};
     }
 
     FHeightmapData MakeTestHeightmap() {

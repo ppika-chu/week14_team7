@@ -45,6 +45,24 @@ namespace Engine {
          */
         std::optional<float> GetHeightAtLocation(const FVector2& WorldXY) const;
 
+        /**
+         * @brief 월드 XY 위치에서 바닥이 바라보는 방향(면 노멀)을 구합니다. 이동의 경사 판정용입니다.
+         * @details GetHeightAtLocation과 같은 삼각형의 면 노멀이라, 삼각형 하나 안에서는 어디서나 같습니다(언리얼 Chaos HeightField.cpp:935와 같음).
+         * @param[in] WorldXY 월드 위치의 X, Y(m)입니다.
+         * @return 길이 1인 위쪽 노멀입니다. 지형 범위 밖이거나 데이터가 비었으면 nullopt입니다.
+         */
+        std::optional<FVector> GetNormalAtLocation(const FVector2& WorldXY) const;
+
+        /**
+         * @brief 격자점 (X, Y)의 정점 노멀입니다. 렌더 정점(S3-4)의 조명용입니다.
+         * @details 이 점에 붙은 삼각형(안쪽 점은 6개)의 면 노멀을 더해 정규화합니다(언리얼 LandscapeEditInterface.cpp:300-307과 같음).
+         *          대각선 (0,0)→(1,1) 규칙을 따르므로 대각선 이웃의 높이도 반영됩니다.
+         * @param[in] X 격자 X 인덱스입니다. 0 이상 mWidth 미만이어야 합니다.
+         * @param[in] Y 격자 Y 인덱스입니다. 0 이상 mHeight 미만이어야 합니다.
+         * @return 길이 1인 위쪽 노멀입니다.
+         */
+        FVector GetGridNormal(Int32 X, Int32 Y) const;
+
     public:
         /**
          * @brief X 방향 샘플 수입니다. 64n + 1이어야 합니다.
