@@ -5,6 +5,7 @@
  */
 
 #include "Engine/DrawDebugHelpers.h"
+#include "Core/Literals/UnitLiterals.h"
 #include "Engine/Engine.h"
 #include "Engine/UWorld.h"
 
@@ -13,6 +14,24 @@ namespace Engine {
     void DrawDebugLine(UWorld& World, const FVector& Start, const FVector& End, const FVector& Color,
                        bool DepthTest, float Thickness, float Opacity) {
         World.GetDebugDraw().DrawLine(Start, End, Color, DepthTest, Thickness, Opacity);
+    }
+
+    void DrawDebugSphere(UWorld& World, const FVector& Center, Core::FLength Radius, const FVector& Color,
+                         bool DepthTest, float Thickness, float Opacity) {
+        using namespace Core::Literals;
+
+        if (!Radius.IsFinite() || Radius <= 0_m) {
+            return;
+        }
+
+        const FVector AxisX{1.0f, 0.0f, 0.0f};
+        const FVector AxisY{0.0f, 1.0f, 0.0f};
+        const FVector AxisZ{0.0f, 0.0f, 1.0f};
+
+        FPrimitiveDrawInterface& Draw{World.GetDebugDraw()};
+        Draw.DrawArc(Center, AxisX, AxisY, Radius, 0_rad, 1_turn, Color, DepthTest, Thickness, Opacity);
+        Draw.DrawArc(Center, AxisX, AxisZ, Radius, 0_rad, 1_turn, Color, DepthTest, Thickness, Opacity);
+        Draw.DrawArc(Center, AxisY, AxisZ, Radius, 0_rad, 1_turn, Color, DepthTest, Thickness, Opacity);
     }
 
     void ClearWorldDebugDraw(const UEngine& Engine) {
