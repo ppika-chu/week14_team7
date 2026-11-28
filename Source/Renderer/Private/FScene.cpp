@@ -19,6 +19,7 @@
 #include "Core/Base/ErrorHandler.h"
 
 #include <algorithm>
+#include <span>
 
 namespace Renderer {
 
@@ -368,6 +369,7 @@ namespace Renderer {
         }
 
         UploadCloth(Primitive);
+        UploadLandscape(Primitive);
 
         Renderer::FObjectConstants& Constants{Primitive.mObjectConstants};
         Constants.mWorld = Primitive.mProxy.mWorld;
@@ -433,6 +435,36 @@ namespace Renderer {
     /**
      * @brief 천 에셋마다 입자 위치와 법선, 천 상수를 GPU에 반영합니다.
      */
+    void Renderer::FScene::UploadLandscape(Renderer::FScenePrimitive& Primitive) {
+        const std::shared_ptr<const Engine::FLandscapeRenderData>& Data{Primitive.mProxy.mLandscape};
+
+        if (Data == nullptr || Data->mVertices.empty()) {
+            Primitive.mLandscapeVertices.Reset();
+            Primitive.mUploadedLandscape.reset();
+
+            return;
+        }
+
+        // 같은 정점 객체면 이미 올라가 있습니다. 컴포넌트는 하이트맵이 바뀔 때만 새 객체를 만듭니다.
+        if (Primitive.mLandscapeVertices.IsCreated() && Primitive.mUploadedLandscape == Data) {
+            return;
+        }
+
+        // 불변 버퍼는 내용을 덮어쓸 수 없어 새로 만듭니다.
+        Primitive.mLandscapeVertices.Reset();
+        Primitive.mUploadedLandscape.reset();
+
+        Core::FString Error{};
+
+        if (!Primitive.mLandscapeVertices.Create(mDevice, std::span<const Engine::FLandscapeVertex>{Data->mVertices}, Error)) {
+            Core::ErrorHandler::Report("Landscape", "Cannot upload landscape vertices: " + Error, Core::ErrorHandler::EErrorLevel::Error);
+
+            return;
+        }
+
+        Primitive.mUploadedLandscape = Data;
+    }
+
     void Renderer::FScene::UploadCloth(Renderer::FScenePrimitive& Primitive) {
         if (Primitive.mProxy.mSkeletalMesh == nullptr || Primitive.mProxy.mClothSimData.empty()) {
             Primitive.mClothResources.clear();

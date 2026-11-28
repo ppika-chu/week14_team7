@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include "Engine/Component/UMovementComponent.h"
+#include "Engine/Component/UNavMovementComponent.h"
 #include "UPawnMovementComponent.generated.h"
 
 namespace Engine {
@@ -15,7 +15,7 @@ namespace Engine {
 
     /** @brief Pawn 입력을 전달하고 소유 Pawn의 공간 컴포넌트를 이동 대상으로 사용합니다. */
     UCLASS()
-    class UPawnMovementComponent : public Engine::UMovementComponent {
+    class UPawnMovementComponent : public Engine::UNavMovementComponent {
         GENERATED_BODY()
 
     public:

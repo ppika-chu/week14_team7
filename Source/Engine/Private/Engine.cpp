@@ -20,6 +20,8 @@
 #include "Engine/EPrimitiveType.h"
 #include "CoreUObject/FObjectDuplicationContext.h"
 #include "RenderCore/IRendererModule.h"
+#include "Engine/AI/INavigationSystemModule.h"
+#include "Engine/AI/Navigation/UNavigationSystemBase.h"
 #include "Engine/Reflection/RegisterEngine.h"
 #include "Engine/PrimitiveMesh.h"
 #include "Engine/AActor.h"
@@ -116,7 +118,7 @@ namespace Engine {
     /**
      * @brief 렌더러를 연결하고 초기 월드 컨텍스트와 장면을 준비합니다.
      */
-    bool Engine::UEngine::Initialize(RenderCore::IRendererModule* Renderer) {
+    bool Engine::UEngine::Initialize(RenderCore::IRendererModule* Renderer, Engine::INavigationSystemModule* NavigationSystemModule) {
         if (Renderer == nullptr || mInitialized) {
             MACAW_LOG(LogEngine, Warning, "Cannot initialize the engine with a renderer (renderer provided {}, engine initialized {}).", Renderer != nullptr, mInitialized);
 
@@ -132,6 +134,8 @@ namespace Engine {
         }
 
         mRenderer = Renderer;
+        // 아래 Initialize()가 첫 월드를 만들기 전에 받아 두어야 첫 월드도 내비 시스템을 받습니다.
+        mNavigationSystemModule = NavigationSystemModule;
 
         std::size_t GeometryBytes{};
 
@@ -144,6 +148,7 @@ namespace Engine {
 
         if (!Initialize()) {
             mRenderer = nullptr;
+            mNavigationSystemModule = nullptr;
 
             return false;
         }
@@ -184,6 +189,7 @@ namespace Engine {
         mUpdating = false;
         mCurrentWorld = {};
         mRenderer = nullptr;
+        mNavigationSystemModule = nullptr;
     }
 
     /**
@@ -299,6 +305,22 @@ namespace Engine {
 
         if (mRenderer != nullptr && !Context->GetWorld()->AttachScene(mRenderer->AllocateScene())) {
             return {};
+        }
+
+        // 렌더 장면과 같이, 내비 시스템도 월드마다 하나씩 모듈에게 만들어 달라고 합니다.
+        // 언리얼처럼 에셋 편집기 미리보기 월드에는 만들지 않습니다(PreviewScene.cpp:48 CreateNavigation(false)).
+        const Engine::EWorldType WorldType{Context->GetWorld()->GetWorldType()};
+
+        if (mNavigationSystemModule != nullptr && WorldType != Engine::EWorldType::EditorPreview) {
+            std::unique_ptr<Engine::UNavigationSystemBase> NavigationSystem{mNavigationSystemModule->AllocateNavigationSystem()};
+
+            if (NavigationSystem != nullptr) {
+                // 언리얼 FNavigationSystem::AddNavigationSystemToWorld → InitializeForWorld(World, RunMode)와 같은 순서입니다.
+                const Engine::ENavigationSystemRunMode Mode{WorldType == Engine::EWorldType::Editor ? Engine::ENavigationSystemRunMode::EditorMode : WorldType == Engine::EWorldType::PIE ? Engine::ENavigationSystemRunMode::PIEMode : Engine::ENavigationSystemRunMode::GameMode};
+
+                NavigationSystem->InitializeForWorld(*Context->GetWorld(), Mode);
+                Context->GetWorld()->SetNavigationSystem(std::move(NavigationSystem));
+            }
         }
 
         Index_t Index{};
@@ -487,6 +509,13 @@ namespace Engine {
      */
     RenderCore::IRendererModule* Engine::UEngine::GetRenderer() const {
         return mRenderer;
+    }
+
+    /**
+     * @brief 연결된 내비 시스템 모듈을 반환합니다.
+     */
+    Engine::INavigationSystemModule* Engine::UEngine::GetNavigationSystemModule() const {
+        return mNavigationSystemModule;
     }
 
     /**

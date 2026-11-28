@@ -34,6 +34,7 @@
 #include "Core/Math/FRay.h"
 #include "Asset/FMeshData.h"
 #include "Engine/FSceneInterface.h"
+#include "Engine/AI/Navigation/UNavigationSystemBase.h"
 #include "Engine/EPrimitiveType.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/NewObject.h"
@@ -462,6 +463,20 @@ namespace Engine {
     }
 
     /**
+     * @brief 월드가 쓸 내비 시스템을 넘겨받습니다.
+     */
+    void Engine::UWorld::SetNavigationSystem(std::unique_ptr<Engine::UNavigationSystemBase> NavigationSystem) {
+        mNavigationSystem = std::move(NavigationSystem);
+    }
+
+    /**
+     * @brief 월드가 소유한 내비 시스템을 반환합니다.
+     */
+    Engine::UNavigationSystemBase* Engine::UWorld::GetNavigationSystem() const {
+        return mNavigationSystem.get();
+    }
+
+    /**
      * @brief 지정한 액터 클래스의 기본 컴포넌트를 생성하고 영속 레벨에 추가합니다.
      */
     Engine::AActor* Engine::UWorld::SpawnActor(const CoreUObject::UClass* Class) {
@@ -652,6 +667,12 @@ namespace Engine {
         mActiveCamera = {};
         mInputTarget = {};
         mPlayerCameraManager = {};
+        // 언리얼 UNavigationSystemBase::CleanUp처럼 지우기 전에 정리 기회를 줍니다.
+        if (mNavigationSystem != nullptr) {
+            mNavigationSystem->CleanUp();
+        }
+
+        mNavigationSystem.reset();
         mPersistentLevel.reset();
         mScene.reset();
     }

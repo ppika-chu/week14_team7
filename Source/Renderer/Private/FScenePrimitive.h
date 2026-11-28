@@ -8,13 +8,16 @@
 
 #include "Core/ReflectionMacros.h"
 #include "Engine/FPrimitiveSceneProxy.h"
+#include "Engine/Landscape/FLandscapeRenderData.h"
 #include "FClothConstants.h"
 #include "FObjectConstants.h"
 #include "RenderCore/TConstantBuffer.h"
 #include "RenderCore/TStructuredBuffer.h"
+#include "RenderCore/TVertexBuffer.h"
 #include "Core/Types.h"
 
 #include <d3d11.h>
+#include <memory>
 #include <wrl/client.h>
 
 namespace Renderer {
@@ -84,6 +87,16 @@ namespace Renderer {
          * @brief 마지막으로 GPU에 업로드한 천 결과 개정입니다.
          */
         Core::FRevision mUploadedClothRevision{};
+
+        /**
+         * @brief 지형 컴포넌트의 정점 65×65 버퍼입니다. 인덱스는 FLandscapeResources 하나를 함께 씁니다.
+         */
+        RenderCore::TVertexBuffer<Engine::FLandscapeVertex, RenderCore::EBufferUpdate::Immutable> mLandscapeVertices{};
+
+        /**
+         * @brief 마지막으로 GPU에 올린 지형 정점 데이터입니다. 프록시의 mLandscape와 같은 객체면 다시 올리지 않습니다.
+         */
+        std::shared_ptr<const Engine::FLandscapeRenderData> mUploadedLandscape{};
     };
 
 }
