@@ -7,6 +7,7 @@
 #include "Engine/AI/Navigation/NavGeometry.h"
 #include "Engine/AI/Navigation/NavCoordinates.h"
 #include "Asset/FMeshData.h"
+#include "Core/FAtomicFileWriter.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/AActor.h"
 #include "Engine/Component/UStaticMeshComponent.h"
@@ -16,7 +17,9 @@
 #include "Engine/ULevel.h"
 #include "Engine/UWorld.h"
 
+#include <iomanip>
 #include <limits>
+#include <locale>
 #include <ranges>
 #include <utility>
 
@@ -123,6 +126,40 @@ namespace Engine {
         }
 
         return true;
+    }
+
+    bool ExportNavGeometryObj(const UWorld& World, const std::filesystem::path& Path, Core::FString& Error) {
+        Core::TArray<float> Verts;
+        Core::TArray<Int32> Tris;
+        if (!GatherNavGeometry(World, Verts, Tris)) {
+            Error = "Cannot gather navigation geometry";
+            return false;
+        }
+
+        if (Tris.empty()) {
+            Error = "No navigation triangles to export";
+            return false;
+        }
+
+        Core::FAtomicFileWriter Writer;
+        if (!Writer.Open(Path, Error)) {
+            return false;
+        }
+
+        std::ostream& Output{Writer.GetStream()};
+        Output.imbue(std::locale::classic());
+        Output << std::setprecision(std::numeric_limits<float>::max_digits10);
+
+        for (Index_t Index{}; Index < Verts.size(); Index += 3) {
+            Output << "v " << Verts[Index] << ' ' << Verts[Index + 1] << ' ' << Verts[Index + 2] << '\n';
+        }
+
+        // Gather에서 맞춘 면 순서는 유지하고, OBJ 규약에 맞춰 정점 번호를 1부터 셉니다.
+        for (Index_t Index{}; Index < Tris.size(); Index += 3) {
+            Output << "f " << Tris[Index] + 1 << ' ' << Tris[Index + 1] + 1 << ' ' << Tris[Index + 2] + 1 << '\n';
+        }
+
+        return Writer.Commit(Error);
     }
 
 }
