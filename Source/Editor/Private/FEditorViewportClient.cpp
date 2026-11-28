@@ -517,7 +517,7 @@ namespace Editor {
 
         const Engine::FSceneView View{CalcSceneView(Viewport->GetSize())};
 
-        mDrawInterface.Clear();
+        mDrawInterface = World->GetDebugDraw();
 
         if (mViewMode == Engine::EViewMode::PhysicsBodies) {
             Engine::PhysicsBodyDrawing::DrawWorldBodies(mDrawInterface, *World, mLineThickness);

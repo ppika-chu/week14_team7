@@ -1,0 +1,23 @@
+/**
+ * @file DrawDebugHelpers.h
+ * @brief 월드 좌표의 디버그 도형을 한 프레임 동안 표시합니다.
+ * @ingroup Engine
+ */
+
+#pragma once
+
+struct FVector;
+
+namespace Engine {
+
+    class UEngine;
+    class UWorld;
+
+    /** @brief 지정한 월드의 모든 뷰포트에 시작점과 끝점을 잇는 선을 그립니다. 두께는 픽셀 단위입니다. */
+    void DrawDebugLine(UWorld& World, const FVector& Start, const FVector& End, const FVector& Color,
+                       bool DepthTest = true, float Thickness = 1.0f, float Opacity = 1.0f);
+
+    /** @brief 모든 뷰포트의 그리기가 끝난 뒤 월드별 디버그 도형을 비웁니다. */
+    void ClearWorldDebugDraw(const UEngine& Engine);
+
+}
