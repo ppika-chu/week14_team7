@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 
 namespace Engine {
 
@@ -27,6 +28,22 @@ namespace Engine {
          * @return 월드 위치(Z-up, m)입니다.
          */
         FVector GridToWorld(Int32 X, Int32 Y) const;
+
+        /**
+         * @brief 격자 좌표 (X, Y) 샘플의 월드 높이(m)입니다. Raw → 높이 변환은 이 함수 하나만 씁니다.
+         * @param[in] X 격자 X 인덱스입니다. 0 이상 mWidth 미만이어야 합니다.
+         * @param[in] Y 격자 Y 인덱스입니다. 0 이상 mHeight 미만이어야 합니다.
+         */
+        float GetGridHeight(Int32 X, Int32 Y) const;
+
+        /**
+         * @brief 월드 XY 위치의 지형 높이(m)를 구합니다.
+         * @details 칸을 대각선 (0,0)→(1,1)로 나눈 두 삼각형 중 하나의 세 꼭짓점만 섞습니다(언리얼 Chaos HeightField.cpp:921과 같음).
+         *          렌더 메시(S3-3 BuildLandscapeTriangles)와 충돌면도 같은 대각선을 써야 칸 안쪽까지 높이가 일치합니다.
+         * @param[in] WorldXY 월드 위치의 X, Y(m)입니다.
+         * @return 높이(m)입니다. 지형 범위 밖이거나 데이터가 비었으면 nullopt입니다.
+         */
+        std::optional<float> GetHeightAtLocation(const FVector2& WorldXY) const;
 
     public:
         /**

@@ -22,9 +22,51 @@ DEFINE_LOG_CATEGORY_STATIC(LogLandscape, Log, All);
 namespace Engine {
 
     FVector FHeightmapData::GridToWorld(Int32 X, Int32 Y) const {
+        return {mOrigin.x + static_cast<float>(X) * mSpacing, mOrigin.y + static_cast<float>(Y) * mSpacing, GetGridHeight(X, Y)};
+    }
+
+    float FHeightmapData::GetGridHeight(Int32 X, Int32 Y) const {
         const std::uint16_t Raw{mRaw[static_cast<Index_t>(Y) * static_cast<Index_t>(mWidth) + static_cast<Index_t>(X)]};
-        const float Z{mMinHeight + static_cast<float>(Raw) / 65535.0f * mHeightRange};
-        return {mOrigin.x + static_cast<float>(X) * mSpacing, mOrigin.y + static_cast<float>(Y) * mSpacing, Z};
+        return mMinHeight + static_cast<float>(Raw) / 65535.0f * mHeightRange;
+    }
+
+    std::optional<float> FHeightmapData::GetHeightAtLocation(const FVector2& WorldXY) const {
+        if (mWidth < 2 || mHeight < 2 || mSpacing <= 0.0f || mRaw.size() != static_cast<Index_t>(mWidth) * static_cast<Index_t>(mHeight)) {
+            return std::nullopt;
+        }
+
+        // 월드 → 격자 실수 좌표. 예: 원점 −64, 간격 1, 월드 X −53.5 → 격자 10.5
+        const float GridX{(WorldXY.x - mOrigin.x) / mSpacing};
+        const float GridY{(WorldXY.y - mOrigin.y) / mSpacing};
+        const auto MaxX{static_cast<float>(mWidth - 1)};
+        const auto MaxY{static_cast<float>(mHeight - 1)};
+
+        // !(0 ≤ G ≤ Max) 꼴로 써서 NaN도 범위 밖으로 처리합니다.
+        if (!(GridX >= 0.0f && GridX <= MaxX && GridY >= 0.0f && GridY <= MaxY)) {
+            return std::nullopt;
+        }
+
+        // 칸 번호. 오른쪽·위 끝 경계(Grid == Max)에서는 마지막 칸으로 붙여 X + 1이 넘치지 않게 합니다.
+        const Int32 X{std::min(static_cast<Int32>(GridX), mWidth - 2)};
+        const Int32 Y{std::min(static_cast<Int32>(GridY), mHeight - 2)};
+
+        // 칸 안 위치 0~1. 예: 10.5 → 칸 10, FX 0.5
+        const float FX{GridX - static_cast<float>(X)};
+        const float FY{GridY - static_cast<float>(Y)};
+
+        const float H00{GetGridHeight(X, Y)};
+        const float H10{GetGridHeight(X + 1, Y)};
+        const float H01{GetGridHeight(X, Y + 1)};
+        const float H11{GetGridHeight(X + 1, Y + 1)};
+
+        // 대각선 (0,0)→(1,1) 기준으로 삼각형을 고르고, 그 평면 위의 높이를 구합니다.
+        if (FX >= FY) {
+            // 오른쪽 아래 삼각형 (0,0) (1,0) (1,1)
+            return H00 + (H10 - H00) * FX + (H11 - H10) * FY;
+        }
+
+        // 왼쪽 위 삼각형 (0,0) (1,1) (0,1)
+        return H00 + (H11 - H01) * FX + (H01 - H00) * FY;
     }
 
     FHeightmapData MakeTestHeightmap() {
