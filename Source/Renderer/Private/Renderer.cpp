@@ -227,6 +227,9 @@ namespace Renderer {
         mViewBuffer.Reset();
         mLineViewBuffer.Reset();
         mLineBuffer.Reset();
+        mDebugMeshVertices.Reset();
+        mDebugMeshIndices.Reset();
+        mDebugMeshRasterizer.Reset();
         mMeshInstanceBuffer.Reset();
 
         mShadowDepthPass.reset();
@@ -569,6 +572,7 @@ namespace Renderer {
         mStats.mGpuBytes = Scene->GetPrimitiveCount() * sizeof(Renderer::FObjectConstants) + sizeof(FMatrix) + sizeof(Renderer::FEditorMeshConstants) + mLineBuffer.GetResourceBytes() + Target->GetResourceBytes();
         mStats.mGpuBytes += mTextRenderer != nullptr ? mTextRenderer->GetResourceBytes() : 0;
         mStats.mGpuBytes += mSpriteRenderer != nullptr ? mSpriteRenderer->GetResourceBytes() : 0;
+        mStats.mGpuBytes += mDebugMeshVertices.GetResourceBytes() + mDebugMeshIndices.GetResourceBytes();
         mStats.mGpuBytes += mParticleRenderer != nullptr ? mParticleRenderer->GetResourceBytes() : 0;
         mStats.mGpuBytes += mStats.mShadowAtlasBytes;
         mStats.mGpuBytes += mMeshInstanceBuffer.GetResourceBytes();
@@ -1107,6 +1111,15 @@ namespace Renderer {
             Core::ErrorHandler::Fatal("Renderer", "Rasterizer allocation failed");
         }
 
+        // 지형과 겹치는 디버그 면의 깊이를 카메라 쪽으로 보정하되 급경사에서 보정량을 제한합니다.
+        D3D11_RASTERIZER_DESC DebugMeshRasterizer{Rasterizer};
+        DebugMeshRasterizer.DepthBias = -2;
+        DebugMeshRasterizer.SlopeScaledDepthBias = -1.0f;
+        DebugMeshRasterizer.DepthBiasClamp = -0.00005f;
+        if (FAILED(mDevice->CreateRasterizerState(&DebugMeshRasterizer, mDebugMeshRasterizer.GetAddressOf()))) {
+            return false;
+        }
+
         Rasterizer.FillMode = D3D11_FILL_WIREFRAME;
 
         if (FAILED(mDevice->CreateRasterizerState(&Rasterizer, mWireframeRasterizer.GetAddressOf()))) {
@@ -1237,9 +1250,14 @@ namespace Renderer {
         mContext->PSSetShader(mGizmoPixelShader.Get(), nullptr, 0);
 
         mEditorMeshBuffer.Bind(mContext.Get(), RenderCore::EShaderStage::Vertex | RenderCore::EShaderStage::Pixel, 0);
-        mContext->OMSetDepthStencilState(DepthTest ? mDepthReadOnly.Get() : mDepthEnabled.Get(), 0);
         mContext->OMSetBlendState(mOverlayBlend.Get(), nullptr, 0xFFFFFFFFu);
 
+        if (!Elements->GetDebugMeshes().empty()) {
+            DrawTriangles(*Elements, DepthTest);
+            mContext->RSSetState(mRasterizer.Get());
+        }
+
+        mContext->OMSetDepthStencilState(DepthTest ? mDepthReadOnly.Get() : mDepthEnabled.Get(), 0);
         for (const Engine::FDrawMesh& Draw : Elements->GetMeshes()) {
             if (Draw.mMesh >= Engine::EEditorMesh::Count || Draw.mDepthTest != DepthTest) {
                 continue;
@@ -1264,6 +1282,35 @@ namespace Renderer {
         }
 
         mContext->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFFu);
+    }
+
+    void FRenderer::DrawTriangles(const Engine::FPrimitiveDrawInterface& Elements, bool DepthTest) {
+        mContext->RSSetState(mDebugMeshRasterizer.Get());
+        mContext->OMSetDepthStencilState(DepthTest ? mDepthReadOnly.Get() : mDepthDisabled.Get(), 0);
+        mViewBuffer.Bind(mContext.Get(), RenderCore::EShaderStage::Vertex, 1);
+
+        for (const Engine::FDebugMesh& Mesh : Elements.GetDebugMeshes()) {
+            if (Mesh.mDepthTest != DepthTest) {
+                continue;
+            }
+
+            Core::FString Error{};
+            if (!mDebugMeshVertices.Upload(mContext.Get(), Mesh.mVertices, Error) ||
+                !mDebugMeshIndices.Upload(mContext.Get(), Mesh.mIndices, Error)) {
+                Core::ErrorHandler::Fatal("Renderer", Error);
+                return;
+            }
+
+            const FVector4& Color{Mesh.mColor};
+            const FEditorMeshConstants Constants{FMatrix::Identity(), {Color.x, Color.y, Color.z, Color.w}, {}};
+            mEditorMeshBuffer.Update(mContext.Get(), Constants);
+            mDebugMeshVertices.Bind(mContext.Get(), 0);
+            mDebugMeshIndices.Bind(mContext.Get());
+
+            mContext->DrawIndexed(static_cast<Uint32>(Mesh.mIndices.size()), 0, 0);
+            RendererStats::Triangles.Add(static_cast<double>(Mesh.mIndices.size() / 3));
+            ++mStats.mDrawCalls;
+        }
     }
 
     /**

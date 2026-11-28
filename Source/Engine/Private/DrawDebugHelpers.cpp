@@ -34,6 +34,11 @@ namespace Engine {
         Draw.DrawArc(Center, AxisY, AxisZ, Radius, 0_rad, 1_turn, Color, DepthTest, Thickness, Opacity);
     }
 
+    void DrawDebugMesh(UWorld& World, const Core::TArray<FVector>& Vertices, const Core::TArray<Int32>& Indices,
+                       const FVector& Color, bool DepthTest, float Opacity) {
+        World.GetDebugDraw().DrawTriangles(Vertices, Indices, Color, DepthTest, Opacity);
+    }
+
     void ClearWorldDebugDraw(const UEngine& Engine) {
         for (const FWorldHandle Handle : Engine.GetWorldHandles()) {
             Engine.GetWorld(Handle)->GetDebugDraw().Clear();

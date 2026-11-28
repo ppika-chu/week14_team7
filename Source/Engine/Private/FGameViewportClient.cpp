@@ -105,7 +105,7 @@ namespace Engine {
             Engine::PhysicsBodyDrawing::DrawWorldBodies(PhysicsOverlay, *World, mPhysicsBodyLineThickness);
             Family.mEditorElements = &PhysicsOverlay;
             Family.mViewMode = Engine::EViewMode::PhysicsBodies;
-        } else if (!DebugDraw.GetLines().empty()) {
+        } else if (!DebugDraw.GetLines().empty() || !DebugDraw.GetDebugMeshes().empty()) {
             Family.mEditorElements = &DebugDraw;
         }
 

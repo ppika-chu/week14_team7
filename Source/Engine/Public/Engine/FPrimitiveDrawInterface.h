@@ -18,6 +18,14 @@ struct FQuat;
 
 namespace Engine {
 
+    /** @brief 월드 좌표 정점과 삼각형 인덱스를 소유하는 한 프레임 디버그 메시입니다. */
+    struct FDebugMesh {
+        Core::TArray<FVector> mVertices;
+        Core::TArray<Uint32> mIndices;
+        FVector4 mColor;
+        bool mDepthTest;
+    };
+
     /**
      * @brief 에디터 보조 선분과 메시를 프레임 단위로 수집합니다.
      * @ingroup Engine
@@ -107,11 +115,18 @@ namespace Engine {
          */
         const Core::TArray<Engine::FDrawLine>& GetLines() const;
 
+        /** @brief 삼각형 목록을 검증하고 프레임 버퍼에 복사합니다. */
+        void DrawTriangles(const Core::TArray<FVector>& Vertices, const Core::TArray<Int32>& Indices,
+                           const FVector& Color, bool DepthTest, float Opacity);
+
+        const Core::TArray<FDebugMesh>& GetDebugMeshes() const { return mDebugMeshes; }
+
     private:
         /**
          * @brief 현재 프레임에 수집한 보조 선분입니다.
          */
         Core::TArray<Engine::FDrawLine> mLines{};
+        Core::TArray<FDebugMesh> mDebugMeshes{};
 
         /**
          * @brief 현재 프레임에 표시할 에디터 메시와 피킹 의미의 목록입니다.
