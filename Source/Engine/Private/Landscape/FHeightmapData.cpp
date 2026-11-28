@@ -1,6 +1,6 @@
 /**
  * @file FHeightmapData.cpp
- * @brief FHeightmapData의 격자 → 월드 변환, 테스트 하이트맵 생성, PNG 로드를 구현합니다.
+ * @brief FHeightmapData의 격자 → 월드 변환, 테스트 하이트맵 생성, PNG·RAW 로드를 구현합니다.
  * @ingroup Engine
  */
 
@@ -10,9 +10,11 @@
 
 #include <DirectXTex.h>
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <fstream>
 #include <numbers>
 
 DEFINE_LOG_CATEGORY_STATIC(LogLandscape, Log, All);
@@ -129,6 +131,61 @@ namespace Engine {
 
         Data.mWidth = static_cast<Int32>(Width);
         Data.mHeight = static_cast<Int32>(Height);
+        Data.mRaw = std::move(Raw);
+
+        return true;
+    }
+
+    bool LoadHeightmapRaw(const std::filesystem::path& Path, FHeightmapData& Data, Core::FString& Error) {
+        // 파일 바이트를 uint16에 그대로 복사하므로, 이 PC가 파일과 같은 리틀엔디언이어야 합니다 (Windows x64는 항상 그렇습니다).
+        static_assert(std::endian::native == std::endian::little);
+
+        const Core::FString Name{Core::FilePath::ToUtf8(Path)};
+        std::ifstream File{Path, std::ios::binary | std::ios::ate};
+
+        if (!File) {
+            Error = std::format("Cannot open heightmap '{}'.", Name);
+
+            return false;
+        }
+
+        const auto FileSize{static_cast<std::size_t>(File.tellg())};
+
+        // 언리얼 LandscapeFileFormatRaw.cpp:113과 같은 검사: 0바이트이거나 홀수면 16bit가 아닙니다.
+        if (FileSize == 0 || FileSize % 2 != 0) {
+            Error = std::format("Heightmap '{}' has {} bytes; a 16-bit RAW file must have an even, non-zero size.", Name, FileSize);
+
+            return false;
+        }
+
+        // 예: 33,282바이트 → 점 16,641개 → √16,641 = 129 → 129×129
+        const std::size_t Samples{FileSize / 2};
+        const auto Side{static_cast<std::size_t>(std::llround(std::sqrt(static_cast<double>(Samples))))};
+
+        if (Side * Side != Samples) {
+            Error = std::format("Heightmap '{}' has {} samples, which is not a square. RAW files have no header, so only square maps are supported.", Name, Samples);
+
+            return false;
+        }
+
+        if (!IsComponentAligned(Side)) {
+            Error = std::format("Heightmap '{}' is {}x{}; each side must be 64n + 1 (65, 129, 257, 513, ...).", Name, Side, Side);
+
+            return false;
+        }
+
+        Core::TArray<std::uint16_t> Raw(Samples);
+        File.seekg(0);
+
+        // RAW에는 줄 끝 여분이 없으므로 PNG와 달리 한 번에 통째로 읽습니다.
+        if (!File.read(reinterpret_cast<char*>(Raw.data()), static_cast<std::streamsize>(FileSize))) {
+            Error = std::format("Cannot read heightmap '{}'.", Name);
+
+            return false;
+        }
+
+        Data.mWidth = static_cast<Int32>(Side);
+        Data.mHeight = static_cast<Int32>(Side);
         Data.mRaw = std::move(Raw);
 
         return true;

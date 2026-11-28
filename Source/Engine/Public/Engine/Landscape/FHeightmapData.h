@@ -85,6 +85,17 @@ namespace Engine {
     bool LoadHeightmapPng(const std::filesystem::path& Path, FHeightmapData& Data, Core::FString& Error);
 
     /**
+     * @brief 헤더 없는 16bit RAW(.r16/.raw) 하이트맵을 읽어 mWidth·mHeight·mRaw를 채웁니다. 간격·높이 범위·원점은 건드리지 않습니다.
+     * @details 파일에는 높이(리틀엔디언 uint16)만 줄 순서대로 들어 있어 크기 정보가 없습니다.
+     *          그래서 정사각형으로 보고 한 변 = √(파일 크기 / 2)로 구합니다. 첫 줄이 격자 Y 0입니다.
+     * @param[in] Path 읽을 RAW 파일 경로입니다.
+     * @param[in,out] Data 결과를 받을 하이트맵입니다. 실패하면 바뀌지 않습니다.
+     * @param[out] Error 실패 이유입니다.
+     * @return 파일 크기가 (64n + 1)² × 2바이트이면 true입니다.
+     */
+    bool LoadHeightmapRaw(const std::filesystem::path& Path, FHeightmapData& Data, Core::FString& Error);
+
+    /**
      * @brief Z-up 벡터를 Y-up 라이브러리(PhysX 하이트필드 로컬, Recast/Detour) 좌표로 바꿉니다.
      * @details (x, y, z) → (y, z, x)는 (1, 1, 1) 축 기준 120° 회전이라 삼각형 와인딩이 유지됩니다.
      * @param[in] V Z-up 벡터입니다.
