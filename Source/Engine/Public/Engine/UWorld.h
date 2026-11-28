@@ -15,6 +15,7 @@
 #include "Engine/EWorldType.h"
 #include "Engine/EWorldPlayState.h"
 #include "Engine/FWorldHandle.h"
+#include "Engine/FPrimitiveDrawInterface.h"
 #include "Engine/Tick/FTickTaskManager.h"
 #include "Engine/FWindField.h"
 
@@ -339,6 +340,9 @@ namespace Engine {
          */
         const Engine::FWindField& GetWindField() const;
 
+        /** @brief 이 월드를 보는 뷰포트에 표시할 이번 프레임의 도형 목록을 반환합니다. */
+        Engine::FPrimitiveDrawInterface& GetDebugDraw() { return mDebugDraw; }
+
         /**
          * @brief 설정된 런타임으로 물리 장면을 만들고 이미 등록된 컴포넌트의 물리 상태를 만듭니다.
          * @return 이미 장면이 있거나 생성에 성공하면 true, 런타임이 없거나 생성에 실패하면 false입니다.
@@ -616,6 +620,8 @@ namespace Engine {
          * @brief 월드의 바람 원천을 모아 위치별 바람 속도를 계산하는 바람장입니다.
          */
         Engine::FWindField mWindField{};
+
+        Engine::FPrimitiveDrawInterface mDebugDraw{};
 
         /**
          * @brief 아직 고정 스텝으로 진행하지 않은 물리 시간(초)입니다.

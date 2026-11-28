@@ -104,6 +104,7 @@ namespace Engine {
      */
     void Engine::FPrimitiveDrawInterface::Clear() {
         mLines.clear();
+        mDebugMeshes.clear();
         mMeshes.clear();
         mSprites.clear();
         mTexts.clear();
@@ -114,6 +115,21 @@ namespace Engine {
      */
     const Core::TArray<Engine::FDrawLine>& Engine::FPrimitiveDrawInterface::GetLines() const {
         return mLines;
+    }
+
+    void FPrimitiveDrawInterface::DrawTriangles(const Core::TArray<FVector>& Vertices, const Core::TArray<Int32>& Indices,
+                                                const FVector& Color, bool DepthTest, float Opacity) {
+        if (Indices.empty() || Indices.size() % 3 != 0 || !Color.IsFinite() || !std::isfinite(Opacity) || Opacity <= 0.0f) {
+            return;
+        }
+
+        for (const Int32 Index : Indices) {
+            if (Index < 0 || static_cast<Index_t>(Index) >= Vertices.size() || !Vertices[Index].IsFinite()) {
+                return;
+            }
+        }
+
+        mDebugMeshes.push_back({Vertices, {Indices.begin(), Indices.end()}, FVector4{Color, std::min(Opacity, 1.0f)}, DepthTest});
     }
 
     /**

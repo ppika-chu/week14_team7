@@ -160,6 +160,14 @@ namespace Engine {
         return mCollisionEnabled;
     }
 
+    bool Engine::UStaticMeshComponent::CanEverAffectNavigation() const {
+        return mCanEverAffectNavigation;
+    }
+
+    void Engine::UStaticMeshComponent::SetCanEverAffectNavigation(bool Enabled) {
+        mCanEverAffectNavigation = Enabled;
+    }
+
     void Engine::UStaticMeshComponent::SetCollisionEnabled(bool Enabled) {
         if (mCollisionEnabled != Enabled) {
             mCollisionEnabled = Enabled;

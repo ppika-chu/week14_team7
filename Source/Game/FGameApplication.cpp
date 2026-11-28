@@ -12,6 +12,7 @@
 #include "Core/FilePath.h"
 #include "Core/Log/Log.h"
 #include "Core/Stats.h"
+#include "Engine/DrawDebugHelpers.h"
 #include "Engine/FWorldContext.h"
 #include "Engine/SceneSerializer.h"
 #include "Engine/UWorld.h"
@@ -109,6 +110,7 @@ namespace Game {
 
             mEngine.SynchronizeWorld();
             mViewport->Draw();
+            Engine::ClearWorldDebugDraw(mEngine);
 
             if (!mRenderer.CopyToBackBuffer(mViewport->GetRenderTarget())) {
                 return ReportFailure("Cannot display the game viewport");

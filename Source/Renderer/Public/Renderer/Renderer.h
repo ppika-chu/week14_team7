@@ -17,6 +17,7 @@
 #include "RenderCore/TConstantBuffer.h"
 #include "RenderCore/TInstanceBuffer.h"
 #include "RenderCore/TVertexBuffer.h"
+#include "RenderCore/TIndexBuffer.h"
 #include "RenderCore/IRendererModule.h"
 #include "RenderCore/Shader/FShaderManager.h"
 #include "Asset/UStaticMesh.h"
@@ -374,6 +375,9 @@ namespace Renderer {
          */
         void DrawLines(const Engine::FPrimitiveDrawInterface* Elements, bool DepthTest);
 
+        /** @brief 단색 메시 셰이더로 월드 좌표의 디버그 삼각형을 그립니다. */
+        void DrawTriangles(const Engine::FPrimitiveDrawInterface& Elements, bool DepthTest);
+
         /**
          * @brief 깊이 검사 단계에 해당하는 에디터 메시들을 GPU에 제출합니다.
          * @param[in] Elements 이번 프레임의 에디터 도형 요청 목록입니다.
@@ -611,6 +615,10 @@ namespace Renderer {
          * @brief 보조 선분용 동적 정점 버퍼입니다.
          */
         RenderCore::TVertexBuffer<Renderer::FLineVertex> mLineBuffer{};
+
+        RenderCore::TVertexBuffer<FVector> mDebugMeshVertices{};
+        RenderCore::TIndexBuffer<Uint32, RenderCore::EBufferUpdate::Dynamic> mDebugMeshIndices{};
+        Microsoft::WRL::ComPtr<ID3D11RasterizerState> mDebugMeshRasterizer{};
 
         /**
          * @brief 메시 인스턴스의 객체 상수를 업로드하는 인스턴스 버퍼입니다.

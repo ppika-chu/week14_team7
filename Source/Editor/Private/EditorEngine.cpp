@@ -9,6 +9,7 @@
 #include "Core/LoadingStatus.h"
 #include "Core/Log/Log.h"
 #include "FEditorUI.h"
+#include "Engine/DrawDebugHelpers.h"
 #include "Engine/UWorld.h"
 #include "Engine/AStaticMeshActor.h"
 #include "Engine/ACameraActor.h"
@@ -177,7 +178,10 @@ namespace Editor {
         mPlaySession.Update();
         SynchronizeWorld();
 
-        return HasUI && mUI->EndFrame(DeltaTime.GetBase());
+        const bool FrameReady{HasUI && mUI->EndFrame(DeltaTime.GetBase())};
+        Engine::ClearWorldDebugDraw(*this);
+
+        return FrameReady;
     }
 
     /**

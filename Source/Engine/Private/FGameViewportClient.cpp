@@ -95,13 +95,18 @@ namespace Engine {
         }
 
         Engine::FSceneViewFamily Family{World->GetScene(), Viewport->GetRenderTarget(), View, nullptr};
-        Engine::FPrimitiveDrawInterface PhysicsBodies{};
         Family.mShowFlags.mDepthOfField = mShowDepthOfField;
 
+        const Engine::FPrimitiveDrawInterface& DebugDraw{World->GetDebugDraw()};
+        Engine::FPrimitiveDrawInterface PhysicsOverlay{};
+
         if (mPhysicsBodyLineThickness > 0.0f) {
-            Engine::PhysicsBodyDrawing::DrawWorldBodies(PhysicsBodies, *World, mPhysicsBodyLineThickness);
-            Family.mEditorElements = &PhysicsBodies;
+            PhysicsOverlay = DebugDraw;
+            Engine::PhysicsBodyDrawing::DrawWorldBodies(PhysicsOverlay, *World, mPhysicsBodyLineThickness);
+            Family.mEditorElements = &PhysicsOverlay;
             Family.mViewMode = Engine::EViewMode::PhysicsBodies;
+        } else if (!DebugDraw.GetLines().empty() || !DebugDraw.GetDebugMeshes().empty()) {
+            Family.mEditorElements = &DebugDraw;
         }
 
         Renderer->BeginRenderingViewFamily(Family);
