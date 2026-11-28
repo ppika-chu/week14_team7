@@ -22,36 +22,53 @@ namespace Engine {
     struct FHeightmapData {
     public:
         /**
-         * @brief 격자 좌표 (X, Y) 샘플의 월드 위치를 계산합니다. 격자 → 월드 변환은 이 함수 하나만 씁니다.
-         * @param[in] X 격자 X 인덱스입니다. 0 이상 mWidth 미만이어야 합니다.
-         * @param[in] Y 격자 Y 인덱스입니다. 0 이상 mHeight 미만이어야 합니다.
-         * @return 월드 위치(Z-up, m)입니다.
+         * @brief Raw 값 1당 로컬 높이입니다. 언리얼 LANDSCAPE_ZSCALE(LandscapeDataAccess.h:13)과 같습니다.
          */
-        FVector GridToWorld(Int32 X, Int32 Y) const;
+        static constexpr float LocalZScale{1.0f / 128.0f};
 
         /**
-         * @brief 격자 좌표 (X, Y) 샘플의 월드 높이(m)입니다. Raw → 높이 변환은 이 함수 하나만 씁니다.
+         * @brief 로컬 높이 0에 대응하는 Raw 값입니다. 언리얼 MidValue(LandscapeDataAccess.h:27)와 같습니다.
+         */
+        static constexpr float MidValue{32768.0f};
+
+        /**
+         * @brief Raw 0 ~ 65535가 차지하는 로컬 높이 폭입니다. 65535 / 128 ≈ 512이며 스케일 Z를 곱하면 월드 높이 폭(m)이 됩니다.
+         */
+        static constexpr float LocalHeightSpan{65535.0f * LocalZScale};
+
+        /**
+         * @brief 격자 좌표 (X, Y) 샘플의 지형 로컬 위치를 계산합니다. 격자 → 로컬 변환은 이 함수 하나만 씁니다.
+         * @param[in] X 격자 X 인덱스입니다. 0 이상 mWidth 미만이어야 합니다.
+         * @param[in] Y 격자 Y 인덱스입니다. 0 이상 mHeight 미만이어야 합니다.
+         * @return 지형 로컬 위치입니다. 언리얼처럼 X, Y는 격자 번호 그대로(샘플 간격 1)이고 Z는 GetGridHeight입니다.
+         *         월드로는 ALandscape가 액터 변환(스케일 X, Y = 간격 m, 스케일 Z = 높이 배율)으로 옮깁니다.
+         */
+        FVector GridToLocal(Int32 X, Int32 Y) const;
+
+        /**
+         * @brief 격자 좌표 (X, Y) 샘플의 로컬 높이입니다. Raw → 높이 변환은 이 함수 하나만 씁니다.
+         * @details 언리얼 LandscapeDataAccess.h:32와 같은 (Raw − 32768) / 128이라 −256 ~ +256입니다. 예: Raw 33280 → 4.
          * @param[in] X 격자 X 인덱스입니다. 0 이상 mWidth 미만이어야 합니다.
          * @param[in] Y 격자 Y 인덱스입니다. 0 이상 mHeight 미만이어야 합니다.
          */
         float GetGridHeight(Int32 X, Int32 Y) const;
 
         /**
-         * @brief 월드 XY 위치의 지형 높이(m)를 구합니다.
+         * @brief 지형 로컬 XY 위치의 지형 높이(m)를 구합니다.
          * @details 칸을 대각선 (0,0)→(1,1)로 나눈 두 삼각형 중 하나의 세 꼭짓점만 섞습니다(언리얼 Chaos HeightField.cpp:921과 같음).
          *          렌더 메시(S3-3 BuildLandscapeTriangles)와 충돌면도 같은 대각선을 써야 칸 안쪽까지 높이가 일치합니다.
-         * @param[in] WorldXY 월드 위치의 X, Y(m)입니다.
-         * @return 높이(m)입니다. 지형 범위 밖이거나 데이터가 비었으면 nullopt입니다.
+         * @param[in] LocalXY 지형 로컬 위치의 X, Y(격자 단위)입니다.
+         * @return 로컬 높이입니다. 지형 범위 밖이거나 데이터가 비었으면 nullopt입니다.
          */
-        std::optional<float> GetHeightAtLocation(const FVector2& WorldXY) const;
+        std::optional<float> GetHeightAtLocation(const FVector2& LocalXY) const;
 
         /**
-         * @brief 월드 XY 위치에서 바닥이 바라보는 방향(면 노멀)을 구합니다. 이동의 경사 판정용입니다.
+         * @brief 지형 로컬 XY 위치에서 바닥이 바라보는 방향(면 노멀)을 구합니다. 이동의 경사 판정용입니다.
          * @details GetHeightAtLocation과 같은 삼각형의 면 노멀이라, 삼각형 하나 안에서는 어디서나 같습니다(언리얼 Chaos HeightField.cpp:935와 같음).
-         * @param[in] WorldXY 월드 위치의 X, Y(m)입니다.
+         * @param[in] LocalXY 지형 로컬 위치의 X, Y(격자 단위)입니다.
          * @return 길이 1인 위쪽 노멀입니다. 지형 범위 밖이거나 데이터가 비었으면 nullopt입니다.
          */
-        std::optional<FVector> GetNormalAtLocation(const FVector2& WorldXY) const;
+        std::optional<FVector> GetNormalAtLocation(const FVector2& LocalXY) const;
 
         /**
          * @brief 격자점 (X, Y)의 정점 노멀입니다. 렌더 정점(S3-4)의 조명용입니다.
@@ -75,26 +92,6 @@ namespace Engine {
         Int32 mHeight{};
 
         /**
-         * @brief 이웃 샘플 사이의 월드 거리(m)입니다.
-         */
-        float mSpacing{1.0f};
-
-        /**
-         * @brief Raw 값 0에 대응하는 월드 높이(m)입니다.
-         */
-        float mMinHeight{};
-
-        /**
-         * @brief Raw 값 65535에 대응하는 높이와 mMinHeight의 차이(m)입니다.
-         */
-        float mHeightRange{};
-
-        /**
-         * @brief 샘플 (0, 0)의 월드 XY 위치입니다.
-         */
-        FVector2 mOrigin{};
-
-        /**
          * @brief 행 우선 높이 샘플입니다. mRaw[Y * mWidth + X]이며 PNG 첫 줄이 Y = 0입니다.
          */
         Core::TArray<std::uint16_t> mRaw;
@@ -102,15 +99,16 @@ namespace Engine {
 
     /**
      * @brief PNG 로더 없이 지형·내비·이동을 확인할 수 있는 129×129 사인파 테스트 하이트맵을 만듭니다.
-     * @details 높이 = 4·sin(2πx/64)·cos(2πy/64) (m). 간격 1m, 원점이 지형 가운데이고 높이는 −4~+4m입니다.
+     * @details 로컬 높이 = 4·sin(2πx/64)·cos(2πy/64). 스케일 1이면 간격 1m, 높이 −4~+4m입니다.
      *          가장 가파른 곳은 약 21°라서 45° 경사 제한 안에서 전부 걸을 수 있습니다.
      * @return 채워진 하이트맵입니다.
      */
     FHeightmapData MakeTestHeightmap();
 
     /**
-     * @brief PNG 하이트맵을 읽어 mWidth·mHeight·mRaw를 채웁니다. 간격·높이 범위·원점은 건드리지 않습니다.
-     * @details 16bit 회색(R16_UNORM)이면 그대로 씁니다. 8bit나 컬러 PNG는 언리얼처럼 경고 로그를 남기고 16bit 회색으로 변환합니다.
+     * @brief PNG 하이트맵을 읽어 mWidth·mHeight·mRaw를 채웁니다.
+     * @details 파일 읽기는 Asset::LoadGray16Image가 맡고(이미지 읽기는 Asset 모듈 담당), 여기서는 크기가 64n + 1인지만 검사합니다.
+     *          8bit나 컬러 PNG는 언리얼처럼 경고 로그를 남기고 16bit 회색으로 변환합니다.
      *          8bit는 변환해도 256단계뿐이라 계단은 그대로 남습니다.
      * @param[in] Path 읽을 PNG 파일 경로입니다.
      * @param[in,out] Data 결과를 받을 하이트맵입니다. 실패하면 바뀌지 않습니다.
@@ -120,7 +118,7 @@ namespace Engine {
     bool LoadHeightmapPng(const std::filesystem::path& Path, FHeightmapData& Data, Core::FString& Error);
 
     /**
-     * @brief 헤더 없는 16bit RAW(.r16/.raw) 하이트맵을 읽어 mWidth·mHeight·mRaw를 채웁니다. 간격·높이 범위·원점은 건드리지 않습니다.
+     * @brief 헤더 없는 16bit RAW(.r16/.raw) 하이트맵을 읽어 mWidth·mHeight·mRaw를 채웁니다.
      * @details 파일에는 높이(리틀엔디언 uint16)만 줄 순서대로 들어 있어 크기 정보가 없습니다.
      *          그래서 정사각형으로 보고 한 변 = √(파일 크기 / 2)로 구합니다. 첫 줄이 격자 Y 0입니다.
      * @param[in] Path 읽을 RAW 파일 경로입니다.
