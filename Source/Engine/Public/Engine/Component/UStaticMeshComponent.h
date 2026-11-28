@@ -99,6 +99,12 @@ namespace Engine {
         /** @brief 메시의 표시를 유지하며 물리 충돌을 켜거나 끕니다. */
         void SetCollisionEnabled(bool Enabled);
 
+        /** @brief 이 메시를 내비메시 빌드 입력에 포함할 수 있는지 반환합니다. */
+        bool CanEverAffectNavigation() const;
+
+        /** @brief 다음 내비메시 빌드에서 이 메시를 수집할지 정합니다. */
+        void SetCanEverAffectNavigation(bool Enabled);
+
         /**
          * @brief 충돌이 켜져 있으면 표시 중인 메시에 맞는 충돌 형상을 반환합니다.
          * @return 메시 경로가 비어 있으면 기본 프리미티브 종류가 공유하는 바디 셋업이고, 그렇지 않으면 불러온 메시가 소유한 바디 셋업입니다.
@@ -129,6 +135,9 @@ namespace Engine {
 
         UPROPERTY(Edit, Serialize, Name = "CollisionEnabled", Getter = IsCollisionEnabled, Setter = SetCollisionEnabled)
         bool mCollisionEnabled{true};
+
+        UPROPERTY(Edit, Serialize, Category = "Navigation", Name = "CanEverAffectNavigation", Getter = CanEverAffectNavigation, Setter = SetCanEverAffectNavigation)
+        bool mCanEverAffectNavigation{true};
 
         /**
          * @brief 에셋 관리자가 보유한 정적 메시의 비소유 주소입니다.
