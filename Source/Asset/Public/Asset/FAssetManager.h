@@ -258,6 +258,7 @@ namespace Asset {
          * @return 캐시가 소유한 텍스처의 비소유 주소이며 실패하면 nullptr입니다.
          */
         Asset::UTexture2D* LoadNormalMap(const std::filesystem::path& Path, Core::FString& Error);
+        Asset::UTexture2D* LoadLinearTexture(const std::filesystem::path& Path, Core::FString& Error);
 
         /**
          * @brief 재질 에셋과 텍스처 참조를 로드하여 캐시에 보관합니다.
@@ -588,9 +589,9 @@ namespace Asset {
         Core::TMap<Core::FString, std::unique_ptr<Asset::UTexture2D>> mTextures{};
 
         /**
-         * @brief 정규화한 상대 경로별로 소유하는 머티리얼 캐시입니다.
+         * @brief 노멀맵과 가중치 맵으로 사용할 선형 텍스처 캐시입니다.
          */
-        Core::TMap<Core::FString, std::unique_ptr<Asset::UTexture2D>> mNormalMaps{};
+        Core::TMap<Core::FString, std::unique_ptr<Asset::UTexture2D>> mLinearTextures{};
 
         /**
          * @brief 경로별로 캐시한 머티리얼의 소유 저장소입니다.
