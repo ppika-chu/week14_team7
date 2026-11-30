@@ -15,6 +15,10 @@ namespace Engine {
     struct FSceneView;
 }
 
+namespace Renderer {
+    class FScene;
+}
+
 #include <d3d11.h>
 
 namespace Renderer {
@@ -79,13 +83,25 @@ namespace Renderer {
          * @details 언리얼 ComputeBoundsScreenRadiusSquared(SceneManagement.cpp:933-942)와 같은 식을 제곱근 없이 씁니다.
          *            화면 크기² = (0.5 × max(투영(0,0), 투영(1,1)) × 반지름)² ÷ max(1, 거리² × 투영(2,3))
          *          예: 시야각 60°(배율 0.866), 반지름 45.25, 거리 150 → 화면 크기 0.26 → 문턱 0.35 미만, 0.175 이상 → LOD 1.
-         *          불투명 패스와 그림자 패스가 같은 카메라(Family.mView)로 부르므로 두 패스의 LOD가 같습니다.
+         *          UpdateLods가 뷰마다 한 번 부르고, 결과를 불투명 패스와 그림자 패스가 함께 씁니다.
          * @param[in] Bounds 컴포넌트의 월드 경계 상자입니다.
          * @param[in] View LOD 기준이 되는 카메라입니다.
          * @param[in] Settings LOD 문턱값입니다.
          * @return 0 ~ LodCount − 1입니다.
          */
         static Int32 ComputeLod(const FBox& Bounds, const Engine::FSceneView& View, const RenderCore::FLandscapeLodSettings& Settings);
+
+        /**
+         * @brief 뷰 하나에 대해 모든 지형 컴포넌트의 LOD와 크랙 방지 마스크를 정해 프리미티브에 적습니다. 패스들이 명령을 만들기 전에 한 번 부릅니다.
+         * @details ① 컴포넌트마다 ComputeLod
+         *          ② 이웃(시작 칸 ± 64, 같은 지형)보다 2단계 이상 거칠면 이웃 + 1로 낮춤. 바뀌는 게 없을 때까지 반복
+         *          ③ 이웃이 나보다 거칠면(②로 정확히 한 단계) 그 변의 비트를 켬
+         *          예: A(0,0) LOD 0, B(64,0) LOD 1, C(0,64) LOD 1 → A의 마스크 = 오른 2 + 위 8 = 10.
+         * @param[in] Scene 지형 프리미티브가 있는 장면입니다.
+         * @param[in] View LOD 기준이 되는 카메라입니다.
+         * @param[in] Settings LOD 문턱값입니다.
+         */
+        static void UpdateLods(const Renderer::FScene& Scene, const Engine::FSceneView& View, const RenderCore::FLandscapeLodSettings& Settings);
 
     private:
         RenderCore::TIndexBuffer<Uint32> mIndexBuffer{};

@@ -68,6 +68,9 @@ namespace Engine {
         constexpr Int32 SizeVerts{ComponentSizeQuads + 1};
         auto Data{std::make_shared<Engine::FLandscapeRenderData>()};
         Data->mSizeVerts = SizeVerts;
+        Data->mSectionBaseX = mSectionBaseX;
+        Data->mSectionBaseY = mSectionBaseY;
+        Data->mLandscapeKey = reinterpret_cast<std::uintptr_t>(GetOwner());
 
         const bool Inside{mSectionBaseX >= 0 && mSectionBaseY >= 0 && mSectionBaseX + ComponentSizeQuads < Heightmap.mWidth && mSectionBaseY + ComponentSizeQuads < Heightmap.mHeight};
         float MinHeight{};

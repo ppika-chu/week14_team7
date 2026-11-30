@@ -451,6 +451,9 @@ namespace Renderer {
             Core::ErrorHandler::Fatal("Renderer", "Invalid scene view family");
         }
 
+        // 지형 LOD·크랙 방지 마스크를 이 뷰의 카메라로 한 번 정합니다. 그림자 패스와 불투명 패스가 같은 값을 읽습니다.
+        Renderer::FLandscapeResources::UpdateLods(*Scene, Family.mView, mLandscapeLodSettings);
+
         ID3D11ShaderResourceView* Empty{};
 
         mContext->PSSetShaderResources(0, 1, &Empty);

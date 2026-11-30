@@ -89,8 +89,8 @@ namespace Renderer {
             return;
         }
 
-        const Int32 Lod{Renderer::FLandscapeResources::ComputeLod(Primitive.mProxy.mBounds, Family.mView, mRenderer->GetLandscapeLodSettings())};
-        const Renderer::FLandscapeLodRange Range{Resources->GetLodRange(Lod)};
+        // LOD와 마스크는 FRenderer가 이 뷰를 그리기 전에 UpdateLods로 정해 둡니다.
+        const Renderer::FLandscapeLodRange Range{Resources->GetLodRange(Primitive.mLandscapeLod, Primitive.mLandscapeMask)};
 
         if (Range.mIndexCount == 0) {
             return;

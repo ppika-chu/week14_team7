@@ -9,10 +9,16 @@
 #include "Engine/Landscape/LandscapeTriangles.h"
 #include "Engine/Landscape/ULandscapeComponent.h"
 #include "Engine/FSceneView.h"
+#include "Engine/Landscape/FLandscapeRenderData.h"
+#include "FScene.h"
+#include "FScenePrimitive.h"
 
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <optional>
 #include <span>
+#include <tuple>
 
 namespace Renderer {
 
@@ -135,6 +141,66 @@ namespace Renderer {
         }
 
         return LodCount - 1;
+    }
+
+    void Renderer::FLandscapeResources::UpdateLods(const Renderer::FScene& Scene, const Engine::FSceneView& View, const RenderCore::FLandscapeLodSettings& Settings) {
+        constexpr Int32 Quads{Engine::ULandscapeComponent::ComponentSizeQuads};
+
+        // (지형, 시작 칸 X, 시작 칸 Y) → 목록 번호. 이웃은 시작 칸이 ±64인 같은 지형의 컴포넌트입니다.
+        using FKey = std::tuple<std::uintptr_t, Int32, Int32>;
+        std::map<FKey, Index_t> Grid{};
+        Core::TArray<const Renderer::FScenePrimitive*> Components{};
+        Core::TArray<Int32> Lods{};
+
+        for (const Renderer::FScenePrimitive& Primitive : Scene.GetPrimitives()) {
+            const Engine::FLandscapeRenderData* Data{Primitive.mProxy.mLandscape.get()};
+
+            if (Data == nullptr) {
+                continue;
+            }
+
+            Grid[{Data->mLandscapeKey, Data->mSectionBaseX, Data->mSectionBaseY}] = Components.size();
+            Components.push_back(&Primitive);
+            Lods.push_back(ComputeLod(Primitive.mProxy.mBounds, View, Settings));
+        }
+
+        // 왼, 오른, 아래, 위 순서. 마스크 비트 번호와 같습니다.
+        constexpr Core::TStaticArray<std::pair<Int32, Int32>, 4> Offsets{{{-Quads, 0}, {Quads, 0}, {0, -Quads}, {0, Quads}}};
+
+        const auto FindNeighbor{[&](Index_t Index, Index_t Side) -> std::optional<Index_t> {
+            const Engine::FLandscapeRenderData& Data{*Components[Index]->mProxy.mLandscape};
+            const auto Found{Grid.find({Data.mLandscapeKey, Data.mSectionBaseX + Offsets[Side].first, Data.mSectionBaseY + Offsets[Side].second})};
+
+            return Found != Grid.end() ? std::optional<Index_t>{Found->second} : std::nullopt;
+        }};
+
+        // ② 이웃과 2단계 이상 차이 나면 거친 쪽을 이웃 + 1로 낮춥니다. 낮추기만 하므로 많아야 LodCount번 안에 멈춥니다.
+        for (bool Changed{true}; Changed;) {
+            Changed = false;
+
+            for (Index_t Index = 0; Index < Components.size(); ++Index) {
+                for (Index_t Side = 0; Side < Offsets.size(); ++Side) {
+                    if (const std::optional<Index_t> Neighbor{FindNeighbor(Index, Side)}; Neighbor && Lods[Index] > Lods[*Neighbor] + 1) {
+                        Lods[Index] = Lods[*Neighbor] + 1;
+                        Changed = true;
+                    }
+                }
+            }
+        }
+
+        // ③ 이웃이 나보다 거친 변의 비트를 켭니다.
+        for (Index_t Index = 0; Index < Components.size(); ++Index) {
+            Uint32 Mask{};
+
+            for (Index_t Side = 0; Side < Offsets.size(); ++Side) {
+                if (const std::optional<Index_t> Neighbor{FindNeighbor(Index, Side)}; Neighbor && Lods[*Neighbor] > Lods[Index]) {
+                    Mask |= 1u << Side;
+                }
+            }
+
+            Components[Index]->mLandscapeLod = Lods[Index];
+            Components[Index]->mLandscapeMask = Mask;
+        }
     }
 
 }

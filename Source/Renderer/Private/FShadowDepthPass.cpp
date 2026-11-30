@@ -108,9 +108,9 @@ namespace Renderer {
     /**
      * @brief 불투명 패스와 같은 모양으로, 머티리얼 없이 공유 인덱스 버퍼에서 고른 LOD의 구간을 그립니다.
      * @details 그림자를 드리울지는 Includes(mCastShadow)가 이미 걸렀습니다. 실행부는 mMesh가 없고 mLandscape가 있으면 지형 버퍼를 바인딩합니다.
-     *          LOD는 빛이 아니라 카메라(Family.mView) 기준으로 골라 불투명 패스와 같게 합니다. 다르면 표면과 그림자 모양이 어긋납니다.
+     *          LOD는 빛이 아니라 카메라 기준으로 UpdateLods가 정한 값을 써서 불투명 패스와 같게 합니다. 다르면 표면과 그림자 모양이 어긋납니다.
      */
-    void Renderer::FShadowDepthPass::AddLandscapeCommands(const Renderer::FScenePrimitive& Primitive, const Engine::FSceneViewFamily& Family, Core::TArray<Renderer::FMeshDrawCommand>& Commands) {
+    void Renderer::FShadowDepthPass::AddLandscapeCommands(const Renderer::FScenePrimitive& Primitive, const Engine::FSceneViewFamily&, Core::TArray<Renderer::FMeshDrawCommand>& Commands) {
         const Renderer::FLandscapeResources* Resources{mRenderer->GetLandscapeResources()};
         Renderer::FMaterialPipeline* Pipeline{mRenderer->GetDepthPipeline(false, false, true)};
 
@@ -118,8 +118,8 @@ namespace Renderer {
             return;
         }
 
-        const Int32 Lod{Renderer::FLandscapeResources::ComputeLod(Primitive.mProxy.mBounds, Family.mView, mRenderer->GetLandscapeLodSettings())};
-        const Renderer::FLandscapeLodRange Range{Resources->GetLodRange(Lod)};
+        // LOD와 마스크는 FRenderer가 이 뷰를 그리기 전에 UpdateLods로 정해 둡니다(불투명 패스와 같은 값).
+        const Renderer::FLandscapeLodRange Range{Resources->GetLodRange(Primitive.mLandscapeLod, Primitive.mLandscapeMask)};
 
         if (Range.mIndexCount == 0) {
             return;

@@ -97,6 +97,17 @@ namespace Renderer {
          * @brief 마지막으로 GPU에 올린 지형 정점 데이터입니다. 프록시의 mLandscape와 같은 객체면 다시 올리지 않습니다.
          */
         std::shared_ptr<const Engine::FLandscapeRenderData> mUploadedLandscape{};
+
+        /**
+         * @brief 이번 뷰에서 고른 지형 LOD(0 ~ 3)입니다. FLandscapeResources::UpdateLods가 뷰마다 채우고 지형 패스가 읽습니다.
+         * @details 장면은 패스에 const로 넘어가므로 뷰마다 바뀌는 값만 mutable로 둡니다.
+         */
+        mutable Int32 mLandscapeLod{};
+
+        /**
+         * @brief 이번 뷰의 크랙 방지 마스크(0 ~ 15)입니다. 비트 0 = 왼, 1 = 오른, 2 = 아래, 3 = 위 이웃이 한 단계 거칩니다.
+         */
+        mutable Uint32 mLandscapeMask{};
     };
 
 }
