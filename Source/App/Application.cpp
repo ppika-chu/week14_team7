@@ -225,7 +225,7 @@ namespace App {
 
         Core::LoadingStatus::BeginStage("Initializing editor...", 0.72f);
 
-        if (!RendererReady || !mEngine.InitializeEditor(&mRenderer, nullptr, &mPlatform)) {
+        if (!RendererReady || !mEngine.InitializeEditor(&mRenderer, &mNavigationSystemModule, &mPlatform)) {
             Core::ErrorHandler::Fatal("Project", "Cannot initialize the project editor");
         }
 

@@ -419,6 +419,8 @@ namespace Renderer {
         static Core::FStat DrawCalls{"render", "Scene/editor draw calls"};
         static Core::FStat Primitives{"render", "Visible primitives (sum of views)"};
         static Core::FStat Uploads{"render", "Object uploads"};
+        static Core::FStat LandscapeComponentDrawn{"render", "Landscape components drawn"};
+        static Core::FStat LandsacpeComponentTotal{"render", "Landscape components total"};
         static Core::FStat GpuBytes{"memory", "GPU buffers/target estimate (last view)", Core::EStatUnit::Bytes, Core::EStatMode::Gauge};
         const Core::FScopedStatTimer StatTimer{RenderTime};
         const RenderCore::FRenderStats PreviousStats{mStats};

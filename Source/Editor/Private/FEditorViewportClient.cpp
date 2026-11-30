@@ -312,6 +312,10 @@ namespace Editor {
             FocusActor(mContext->GetSelectedActor(), Size);
         }
 
+        if (Input.mNavigation) {
+            mShowFlags.mNavigation = !mShowFlags.mNavigation;
+        }
+
         const FQuat Rotation{mCameraRotation.Quaternion()};
 
         if (mViewType != Editor::EEditorViewportType::Perspective) {
