@@ -1459,6 +1459,10 @@ namespace Renderer {
         PixelDescription.mEntryPoint = OverridePixel ? "PixelMain" : Shader->GetEntryPoint();
         PixelDescription.mTargetProfile = "ps_5_0";
 
+        if (Landscape) {
+            PixelDescription.mMacros.push_back({"MACAW_LANDSCAPE", "1"});
+        }
+
         if (WritesGBuffer) {
             PixelDescription.mMacros.push_back({"MACAW_GBUFFER", "1"});
         }
@@ -1908,6 +1912,10 @@ namespace Renderer {
                 // 지형은 컴포넌트마다 정점 버퍼(슬롯 0)가 다르고 인덱스 버퍼는 FLandscapeResources 하나를 함께 씁니다.
                 if (SurfacePass) {
                     Renderer::RendererStats::MeshBinds.Add();
+                    const auto& Proxy{Command.mPrimitive->mProxy};
+                    mLandscapeResources->BindLayers(
+                        mDevice.Get(), mContext.Get(),
+                        Proxy.mLandscapeTextures.get(), Proxy.mLandscapeTileSizes);
                 }
 
                 Command.mPrimitive->mLandscapeVertices.Bind(mContext.Get(), 0);

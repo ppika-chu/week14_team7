@@ -7,9 +7,16 @@
 #pragma once
 
 #include "Core/Types.h"
+#include "Core/Math/FVector4.h"
+#include "RenderCore/TConstantBuffer.h"
 #include "RenderCore/TIndexBuffer.h"
 
 #include <d3d11.h>
+#include <wrl/client.h>
+
+namespace Engine {
+    struct FLandscapeLayerTextures;
+}
 
 namespace Renderer {
 
@@ -37,8 +44,23 @@ namespace Renderer {
          */
         Uint32 GetIndexCount() const;
 
+        void BindLayers(
+            ID3D11Device* Device,
+            ID3D11DeviceContext* Context,
+            const Engine::FLandscapeLayerTextures* Textures,
+            const FVector4& TileSizes);
+
     private:
         RenderCore::TIndexBuffer<Uint32> mIndexBuffer{};
+        Microsoft::WRL::ComPtr<ID3D11SamplerState> mSplatSampler{};
+        struct FLayerConstants {
+            FVector4 mTileSizes{};
+            FVector4 mActiveLayers{};
+            FVector4 mActiveNormals{};
+            bool operator==(const FLayerConstants&) const = default;
+        };
+        RenderCore::TConstantBuffer<FLayerConstants> mLayerBuffer{};
+        FLayerConstants mUploadedConstants{};
 
         Uint32 mIndexCount{};
     };
