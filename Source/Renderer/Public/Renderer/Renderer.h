@@ -258,6 +258,18 @@ namespace Renderer {
         void SetShadowSettings(const RenderCore::FShadowSettings& Settings) override;
 
         /**
+         * @brief 콘솔에서 조절하는 지형 LOD 문턱값을 반환합니다.
+         * @return 현재 지형 LOD 문턱값의 사본입니다.
+         */
+        RenderCore::FLandscapeLodSettings GetLandscapeLodSettings() const override;
+
+        /**
+         * @brief 콘솔에서 조절하는 지형 LOD 문턱값을 변경합니다.
+         * @param[in] Settings 다음 뷰부터 적용할 지형 LOD 문턱값입니다.
+         */
+        void SetLandscapeLodSettings(const RenderCore::FLandscapeLodSettings& Settings) override;
+
+        /**
          * @brief 변경된 셰이더를 다시 컴파일하고 필요한 GPU 셰이더를 갱신합니다.
          * @return 요청한 처리를 완료하면 true, 실패하면 false입니다.
          */
@@ -473,6 +485,11 @@ namespace Renderer {
          * @brief 콘솔에서 조절하는 그림자 렌더링 옵션입니다.
          */
         RenderCore::FShadowSettings mShadowSettings{};
+
+        /**
+         * @brief 콘솔에서 조절하는 지형 LOD 문턱값입니다. 지형 패스가 컴포넌트마다 LOD를 고를 때 읽습니다.
+         */
+        RenderCore::FLandscapeLodSettings mLandscapeLodSettings{};
 
         /**
          * @brief 그림자 아틀라스 타일마다 그림자 생성 메시의 깊이를 기록하는 메시 패스입니다.

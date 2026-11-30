@@ -7,7 +7,13 @@
 #pragma once
 
 #include "Core/Types.h"
+#include "Core/Math/FBox.h"
+#include "RenderCore/FLandscapeLodSettings.h"
 #include "RenderCore/TIndexBuffer.h"
+
+namespace Engine {
+    struct FSceneView;
+}
 
 #include <d3d11.h>
 
@@ -64,6 +70,19 @@ namespace Renderer {
          * @return Initialize 전이면 개수가 0인 구간입니다.
          */
         FLandscapeLodRange GetLodRange(Int32 Lod) const;
+
+        /**
+         * @brief 컴포넌트의 경계 구가 화면에서 차지하는 크기로 LOD를 고릅니다.
+         * @details 언리얼 ComputeBoundsScreenRadiusSquared(SceneManagement.cpp:933-942)와 같은 식을 제곱근 없이 씁니다.
+         *            화면 크기² = (0.5 × max(투영(0,0), 투영(1,1)) × 반지름)² ÷ max(1, 거리² × 투영(2,3))
+         *          예: 시야각 60°(배율 0.866), 반지름 45.25, 거리 150 → 화면 크기 0.26 → 문턱 0.35 미만, 0.175 이상 → LOD 1.
+         *          불투명 패스와 그림자 패스가 같은 카메라(Family.mView)로 부르므로 두 패스의 LOD가 같습니다.
+         * @param[in] Bounds 컴포넌트의 월드 경계 상자입니다.
+         * @param[in] View LOD 기준이 되는 카메라입니다.
+         * @param[in] Settings LOD 문턱값입니다.
+         * @return 0 ~ LodCount − 1입니다.
+         */
+        static Int32 ComputeLod(const FBox& Bounds, const Engine::FSceneView& View, const RenderCore::FLandscapeLodSettings& Settings);
 
     private:
         RenderCore::TIndexBuffer<Uint32> mIndexBuffer{};

@@ -741,6 +741,20 @@ namespace Renderer {
     }
 
     /**
+     * @brief 콘솔에서 조절하는 지형 LOD 문턱값을 반환합니다.
+     */
+    RenderCore::FLandscapeLodSettings Renderer::FRenderer::GetLandscapeLodSettings() const {
+        return mLandscapeLodSettings;
+    }
+
+    /**
+     * @brief 콘솔에서 조절하는 지형 LOD 문턱값을 변경합니다.
+     */
+    void Renderer::FRenderer::SetLandscapeLodSettings(const RenderCore::FLandscapeLodSettings& Settings) {
+        mLandscapeLodSettings = Settings;
+    }
+
+    /**
      * @brief 변경된 셰이더를 다시 컴파일하고 필요한 GPU 셰이더를 갱신합니다.
      */
     bool Renderer::FRenderer::ReloadChangedShaders() {
