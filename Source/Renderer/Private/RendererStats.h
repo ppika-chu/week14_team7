@@ -87,7 +87,7 @@ namespace Renderer {
         extern Core::FStat SpotLights;
 
         /**
-         * @brief 마지막 뷰에서 화면 안에 있어 그린 지형 컴포넌트 수입니다(A1, "Landscape 23 / 64"의 23).
+         * @brief 모든 뷰에서 화면 안에 있어 그린 지형 컴포넌트 수의 합입니다(A1, "Landscape 23 / 64"의 23). 뷰포트가 둘이면 두 뷰의 값을 더합니다(Visible primitives와 같은 방식).
          */
         extern Core::FStat LandscapeDrawn;
 

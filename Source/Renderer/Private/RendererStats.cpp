@@ -27,7 +27,7 @@ namespace Renderer {
         Core::FStat DirectionalLights{"shadow", "Directional lights (sum of views)"};
         Core::FStat PointLights{"shadow", "Point lights (sum of views)"};
         Core::FStat SpotLights{"shadow", "Spot lights (sum of views)"};
-        Core::FStat LandscapeDrawn{"landscape", "Drawn components (last view)", Core::EStatUnit::Count, Core::EStatMode::Gauge};
+        Core::FStat LandscapeDrawn{"landscape", "Drawn components (sum of views)", Core::EStatUnit::Count};
         Core::FStat LandscapeTotal{"landscape", "Total components (last view)", Core::EStatUnit::Count, Core::EStatMode::Gauge};
         Core::FStat LandscapeLod0{"landscape", "LOD 0 components", Core::EStatUnit::Count, Core::EStatMode::Gauge};
         Core::FStat LandscapeLod1{"landscape", "LOD 1 components", Core::EStatUnit::Count, Core::EStatMode::Gauge};

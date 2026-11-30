@@ -335,7 +335,7 @@ namespace Renderer {
         }
 
         Renderer::RendererStats::LandscapeTotal.Set(static_cast<double>(Components.size()));
-        Renderer::RendererStats::LandscapeDrawn.Set(Drawn);
+        Renderer::RendererStats::LandscapeDrawn.Add(Drawn);
         Renderer::RendererStats::LandscapeVertexBuffers.Set(VertexBuffers);
         Renderer::RendererStats::LandscapeLod0.Set(LodCounts[0]);
         Renderer::RendererStats::LandscapeLod1.Set(LodCounts[1]);
