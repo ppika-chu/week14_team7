@@ -296,9 +296,10 @@ namespace Renderer {
          * @brief 그림자 아틀라스 깊이 패스에 사용할 깊이 전용 파이프라인을 반환합니다.
          * @param[in] Skinned 베이스 패스와 같은 본 변형을 깊이에도 적용하려면 true입니다.
          * @param[in] Cloth 스키닝한 정점을 천 입자 위치로 옮기는 변형을 선택하려면 true이며 Skinned가 true일 때만 씁니다.
+         * @param[in] Landscape 지형 정점 버퍼(32바이트 중 앞 12바이트가 위치)를 객체 상수(b0)의 World로 그리는 변형을 선택하려면 true입니다. 인스턴싱하지 않습니다.
          * @return 대상의 비소유 주소이며, 셰이더를 다시 컴파일하는 중이거나 실패하면 nullptr입니다.
          */
-        Renderer::FMaterialPipeline* GetDepthPipeline(bool Skinned = false, bool Cloth = false);
+        Renderer::FMaterialPipeline* GetDepthPipeline(bool Skinned = false, bool Cloth = false, bool Landscape = false);
 
         /**
          * @brief 머티리얼이 없는 메시가 사용할 기본 머티리얼을 반환합니다.

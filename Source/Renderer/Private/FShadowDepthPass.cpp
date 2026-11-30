@@ -10,6 +10,7 @@
 
 #include "FScenePrimitive.h"
 #include "Renderer/Renderer.h"
+#include "FLandscapeResources.h"
 #include "Asset/UStaticMesh.h"
 #include "Asset/UMaterial.h"
 
@@ -102,6 +103,21 @@ namespace Renderer {
 
             Commands.emplace_back(Pipeline, nullptr, &Mesh, &Primitive, SubMesh.GetFirstIndex(), SubMesh.GetIndexCount(), ClothAssetIndex);
         }
+    }
+
+    /**
+     * @brief 불투명 패스와 같은 모양으로, 머티리얼 없이 공유 인덱스 버퍼 전체(24,576개)를 그립니다.
+     * @details 그림자를 드리울지는 Includes(mCastShadow)가 이미 걸렀습니다. 실행부는 mMesh가 없고 mLandscape가 있으면 지형 버퍼를 묶습니다.
+     */
+    void Renderer::FShadowDepthPass::AddLandscapeCommands(const Renderer::FScenePrimitive& Primitive, const Engine::FSceneViewFamily&, Core::TArray<Renderer::FMeshDrawCommand>& Commands) {
+        const Renderer::FLandscapeResources* Resources{mRenderer->GetLandscapeResources()};
+        Renderer::FMaterialPipeline* Pipeline{mRenderer->GetDepthPipeline(false, false, true)};
+
+        if (Resources == nullptr || Resources->GetIndexCount() == 0 || Pipeline == nullptr) {
+            return;
+        }
+
+        Commands.emplace_back(Pipeline, nullptr, nullptr, &Primitive, 0, Resources->GetIndexCount());
     }
 
 }
