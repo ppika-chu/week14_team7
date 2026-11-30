@@ -6,10 +6,12 @@
 
 #include "Engine/Landscape/ALandscape.h"
 #include "Engine/Landscape/FHeightmapData.h"
+#include "Engine/Landscape/FLandscapeRenderData.h"
 #include "Core/FilePath.h"
 #include "Core/Base/ErrorHandler.h"
 #include "Core/Math/FTransform.h"
 #include "Asset/FAssetManager.h"
+#include "Asset/UTexture2D.h"
 #include "Engine/UWorld.h"
 #include "Engine/Component/USceneComponent.h"
 #include "CoreUObject/Reflection/NewObject.h"
@@ -23,6 +25,12 @@
 namespace Engine {
 
     namespace {
+        auto LayerPaths(const FLandscapeTexturePaths& Paths) {
+            return Core::TStaticArray<const Core::FString*, FLandscapeLayerTextures::SlotCount>{
+                &Paths.mSplatMap, &Paths.mR, &Paths.mG, &Paths.mB, &Paths.mA,
+                &Paths.mNormalR, &Paths.mNormalG, &Paths.mNormalB, &Paths.mNormalA};
+        }
+
         /**
          * @brief 하이트맵으로 읽을 수 있는 확장자인지 확인합니다.
          * @param[in] Path 확인할 경로입니다.
@@ -123,6 +131,51 @@ namespace Engine {
         return true;
     }
 
+    const FLandscapeTexturePaths& ALandscape::GetLayerTextures() const {
+        return mLayerTextures;
+    }
+
+    bool ALandscape::SetLayerTextures(const FLandscapeTexturePaths& Paths) {
+        for (const auto* Path : LayerPaths(Paths)) {
+            if (Path->find('\0') != Core::FString::npos || (!Path->empty() && Core::FilePath::GetContentMount(Core::FilePath::FromUtf8(*Path)) == Core::FilePath::EContentMount::Invalid)) {
+                return false;
+            }
+        }
+        mLayerTextures = Paths;
+        ResolveLayerTextures();
+        MarkLandscapeMaterialDirty();
+        return true;
+    }
+
+    const std::shared_ptr<const FLandscapeLayerTextures>& ALandscape::GetResolvedLayerTextures() const {
+        return mResolvedLayerTextures;
+    }
+
+    void ALandscape::ResolveLayerTextures() {
+        auto* Assets{GetWorld() != nullptr ? GetWorld()->GetAssets() : nullptr};
+        if (Assets == nullptr) {
+            mResolvedLayerTextures.reset();
+            return;
+        }
+
+        const auto Paths{LayerPaths(mLayerTextures)};
+        auto Textures{std::make_shared<FLandscapeLayerTextures>()};
+        for (size_t Index{}; Index < Textures->mSlots.size(); ++Index) {
+            if (Paths[Index]->empty()) {
+                continue;
+            }
+            const auto Path{Core::FilePath::FromUtf8(*Paths[Index])};
+            Core::FString Error{};
+            const bool Linear{Index == 0 || Index >= FLandscapeLayerTextures::FirstNormal};
+            auto* Texture{Linear ? Assets->LoadLinearTexture(Path, Error) : Assets->LoadTexture(Path, Error)};
+            if (Texture == nullptr) {
+                Core::ErrorHandler::Report("Landscape", "Cannot load '" + *Paths[Index] + "': " + Error, Core::ErrorHandler::EErrorLevel::Warning);
+            }
+            Textures->mSlots[Index] = Texture;
+        }
+        mResolvedLayerTextures = std::move(Textures);
+    }
+
     void ALandscape::MarkLandscapeMaterialDirty() {
         for (const auto& Component : GetComponents()) {
             if (auto* Chunk{CoreUObject::Cast<ULandscapeComponent>(Component.get())}) {
@@ -170,6 +223,7 @@ namespace Engine {
         }
 
         mHeightmap = std::move(Data);
+        ResolveLayerTextures();
         mResolvedWithAssets = Assets != nullptr;
 
         for (const auto& Component : GetComponents()) {

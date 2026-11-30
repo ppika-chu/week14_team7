@@ -9,11 +9,23 @@
 #include "Core/Types.h"
 #include "Core/Math/FVector.h"
 #include "Core/Math/FVector2.h"
+#include "CoreUObject/TObjectRef.h"
+
+namespace Asset {
+    class UTexture2D;
+}
 
 namespace Engine {
 
+    struct FLandscapeLayerTextures {
+        // t20 SplatMap, t21~24 Albedo RGBA, t25~28 Normal RGBA.
+        static constexpr size_t FirstNormal{5};
+        static constexpr size_t SlotCount{FirstNormal + 4};
+        Core::TStaticArray<CoreUObject::TObjectRef<Asset::UTexture2D>, SlotCount> mSlots{};
+    };
+
     /**
-     * @brief 지형 정점 하나입니다. 32바이트입니다.
+     * @brief 위치, 노멀, 지형 전체의 UV를 담는 지형 정점입니다.
      * @details 언리얼은 칸 번호 4바이트(LandscapeRender.h:298)만 두고 높이·노멀을 정점 셰이더가 하이트맵 텍스처에서 읽습니다.
      *          우리는 높이·노멀을 CPU에서 계산해 넣습니다(단순화). 그래서 렌더·충돌·내비가 같은 S2 함수의 값을 씁니다.
      */

@@ -18,6 +18,34 @@
 namespace Engine {
 
     struct FHeightmapData;
+    struct FLandscapeLayerTextures;
+
+    USTRUCT()
+    struct FLandscapeTexturePaths {
+        GENERATED_BODY()
+
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mSplatMap{};
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mR{};
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mG{};
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mB{};
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mA{};
+
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mNormalR{};
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mNormalG{};
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mNormalB{};
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mNormalA{};
+
+        bool operator==(const FLandscapeTexturePaths&) const = default;
+    };
 
     /** @brief 각 레이어의 텍스처 한 장이 차지하는 월드 길이(m)입니다. */
     USTRUCT()
@@ -95,6 +123,9 @@ namespace Engine {
 
         const FLandscapeTileSizes& GetTileSizes() const;
         bool SetTileSizes(const FLandscapeTileSizes& Sizes);
+        const FLandscapeTexturePaths& GetLayerTextures() const;
+        bool SetLayerTextures(const FLandscapeTexturePaths& Paths);
+        const std::shared_ptr<const FLandscapeLayerTextures>& GetResolvedLayerTextures() const;
 
         /**
          * @brief 저장된 경로에서 하이트맵을 다시 읽습니다. 실패하면 경고를 남기고 테스트 하이트맵을 씁니다.
@@ -152,6 +183,7 @@ namespace Engine {
          */
         Int32 GetExpectedComponentCount() const;
 
+        void ResolveLayerTextures();
         void MarkLandscapeMaterialDirty();
 
         /**
@@ -165,6 +197,11 @@ namespace Engine {
          */
         UPROPERTY(Edit, Category = "Landscape", Name = "HeightRange", Getter = GetHeightRange, Setter = SetHeightRange)
         float mHeightRangeView{};
+
+        UPROPERTY(Edit, Serialize, Category = "Landscape", Name = "LayerTextures", Getter = GetLayerTextures, Setter = SetLayerTextures)
+        Engine::FLandscapeTexturePaths mLayerTextures{};
+
+        std::shared_ptr<const FLandscapeLayerTextures> mResolvedLayerTextures{};
 
         UPROPERTY(Edit, Serialize, Category = "Landscape", Name = "TileSizeMeters", Getter = GetTileSizes, Setter = SetTileSizes)
         Engine::FLandscapeTileSizes mTileSizes{};
