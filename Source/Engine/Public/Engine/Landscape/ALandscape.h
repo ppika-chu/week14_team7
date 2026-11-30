@@ -134,15 +134,15 @@ namespace Engine {
 
         /**
          * @brief 하이트맵 파일의 Content 기준 경로입니다. 비어 있으면 테스트 하이트맵을 씁니다.
+         * @details 디테일 패널은 텍스처 선택 칸으로 그립니다(USkyDomeComponent의 Panorama와 같은 Meta). 선택한 텍스처 에셋(xxx.png.masset)은 Setter가 원본 xxx.png로 바꿔 저장합니다.
          */
-        UPROPERTY(Edit, Serialize, Category = "Landscape", Name = "Heightmap", Getter = GetHeightmapPath, Setter = SetHeightmapPath)
+        UPROPERTY(Edit, Serialize, Category = "Landscape", Name = "Heightmap", Meta = (AssetType = "Texture"), Getter = GetHeightmapPath, Setter = SetHeightmapPath)
         Core::FString mHeightmapPath{};
 
         /**
          * @brief 디테일 패널에 높이 폭(m)을 보여 주고 입력받는 자리입니다. 값은 Getter·Setter가 스케일 Z로 읽고 쓰므로 이 멤버는 쓰지 않으며 저장하지 않습니다.
-         *          Transient라 PIE 복제에서도 복사하지 않습니다. 복제 중에는 루트 컴포넌트가 아직 연결되지 않아 Setter가 실패하기 때문입니다(높이 폭은 루트 변환의 스케일 Z로 함께 복사됩니다).
          */
-        UPROPERTY(Edit, Transient, Category = "Landscape", Name = "HeightRange", Getter = GetHeightRange, Setter = SetHeightRange)
+        UPROPERTY(Edit, Category = "Landscape", Name = "HeightRange", Getter = GetHeightRange, Setter = SetHeightRange)
         float mHeightRangeView{};
 
         /**
