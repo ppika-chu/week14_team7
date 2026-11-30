@@ -37,22 +37,15 @@ namespace Engine {
         return mNavAgentProps;
     }
 
-    void UNavMovementComponent::Tick(float DeltaTime) {
-        Engine::UMovementComponent::Tick(DeltaTime);
+    bool UNavMovementComponent::HasRequestedVelocity() const {
+        return mHasRequestedVelocity;
+    }
 
-        Engine::USceneComponent* Component{GetUpdatedComponent()};
+    const FVector& UNavMovementComponent::GetRequestedVelocity() const {
+        return mRequestedVelocity;
+    }
 
-        if (mHasRequestedVelocity && Component != nullptr && DeltaTime > 0.0f) {
-            // 평지 가정 스텁: Z는 바꾸지 않습니다.
-            const FVector Planar{mRequestedVelocity.x, mRequestedVelocity.y, 0.0f};
-
-            SetVelocity(Planar);
-            MoveUpdatedComponent(Planar * DeltaTime, Component->GetTransform().mRotation);
-        } else {
-            SetVelocity({});
-        }
-
-        // 요청 속도는 한 번 쓰고 지웁니다.
+    void UNavMovementComponent::ClearRequestedVelocity() {
         mRequestedVelocity = {};
         mHasRequestedVelocity = false;
     }

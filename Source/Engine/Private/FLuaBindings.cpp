@@ -7,6 +7,7 @@
 #include "CoreUObject/Reflection/Cast.h"
 #include "CoreUObject/Reflection/FReflectionRegistry.h"
 #include "Engine/AActor.h"
+#include "Engine/APawn.h"
 #include "Engine/Component/UActorComponent.h"
 #include "Engine/Component/UBillboardTextComponent.h"
 #include "Engine/Component/UCameraComponent.h"
@@ -528,6 +529,20 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         const bool Moved{Ref.Resolve().AddActorWorldOffset(DeltaLocation, Sweep.value_or(false), &Hit)};
 
         return std::make_tuple(Moved, Hit);
+    };
+    // 언리얼 APawn::AddMovementInput. 같은 프레임의 입력은 더해지고, 이동 컴포넌트가 Tick에서 꺼내며 비웁니다.
+    Actor["AddMovementInput"] = [](const FActorRef& Ref, const FVector& WorldDirection, sol::optional<float> ScaleValue) {
+        if (!WorldDirection.IsFinite()) {
+            throw sol::error{"Invalid movement input"};
+        }
+
+        auto* Pawn{CoreUObject::Cast<Engine::APawn>(&Ref.Resolve())};
+
+        if (Pawn == nullptr) {
+            throw sol::error{"AddMovementInput needs a Pawn actor"};
+        }
+
+        Pawn->AddMovementInput(WorldDirection, ScaleValue.value_or(1.0f));
     };
     Actor["GetComponentByClass"] = [](const FActorRef& Ref, const Core::FString& ClassName) -> sol::optional<FLuaComponentRef> {
         const auto* Class{CoreUObject::FReflectionRegistry::FindClass(ClassName)};
