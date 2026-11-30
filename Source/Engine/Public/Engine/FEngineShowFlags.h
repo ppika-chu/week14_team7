@@ -99,6 +99,11 @@ namespace Engine {
          * @brief 지형 컴포넌트를 LOD 색(0 흰색, 1 빨강, 2 초록, 3 파랑)으로 반투명하게 덧칠할지 나타냅니다(언리얼 Landscape.DebugViewMode 5).
          */
         bool mLandscapeLODColoration{};
+
+        /**
+         * @brief 이웃과 LOD가 다른 경계를 거친 쪽에 맞춰 이어 붙일지(크랙 방지 마스크) 나타냅니다. 끄면 마스크를 0으로 두어 틈을 확인할 수 있습니다.
+         */
+        bool mLandscapeStitching{true};
     };
 
 }

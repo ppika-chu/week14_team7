@@ -258,7 +258,7 @@ namespace Renderer {
         return LodCount - 1;
     }
 
-    void Renderer::FLandscapeResources::UpdateLods(const Renderer::FScene& Scene, const Engine::FSceneView& View, const RenderCore::FLandscapeLodSettings& Settings) {
+    void Renderer::FLandscapeResources::UpdateLods(const Renderer::FScene& Scene, const Engine::FSceneView& View, const RenderCore::FLandscapeLodSettings& Settings, bool Stitching) {
         constexpr Int32 Quads{Engine::ULandscapeComponent::ComponentSizeQuads};
 
         // (지형, 시작 칸 X, 시작 칸 Y) → 목록 번호. 이웃은 시작 칸이 ±64인 같은 지형의 컴포넌트입니다.
@@ -303,11 +303,11 @@ namespace Renderer {
             }
         }
 
-        // ③ 이웃이 나보다 거친 변의 비트를 켭니다.
+        // ③ 이웃이 나보다 거친 변의 비트를 켭니다. Stitching을 끄면 비트를 켜지 않아 경계에 틈이 그대로 보입니다.
         for (Index_t Index = 0; Index < Components.size(); ++Index) {
             Uint32 Mask{};
 
-            for (Index_t Side = 0; Side < Offsets.size(); ++Side) {
+            for (Index_t Side = 0; Stitching && Side < Offsets.size(); ++Side) {
                 if (const std::optional<Index_t> Neighbor{FindNeighbor(Index, Side)}; Neighbor && Lods[*Neighbor] > Lods[Index]) {
                     Mask |= 1u << Side;
                 }

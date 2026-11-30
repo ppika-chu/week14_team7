@@ -452,7 +452,7 @@ namespace Renderer {
         }
 
         // 지형 LOD·크랙 방지 마스크를 이 뷰의 카메라로 한 번 정합니다. 그림자 패스와 불투명 패스가 같은 값을 읽습니다.
-        Renderer::FLandscapeResources::UpdateLods(*Scene, Family.mView, mLandscapeLodSettings);
+        Renderer::FLandscapeResources::UpdateLods(*Scene, Family.mView, mLandscapeLodSettings, Family.mShowFlags.mLandscapeStitching);
 
         ID3D11ShaderResourceView* Empty{};
 

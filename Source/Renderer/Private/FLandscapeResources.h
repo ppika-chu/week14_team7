@@ -105,8 +105,9 @@ namespace Renderer {
          * @param[in] Scene 지형 프리미티브가 있는 장면입니다.
          * @param[in] View LOD 기준이 되는 카메라입니다.
          * @param[in] Settings LOD 문턱값입니다.
+         * @param[in] Stitching false면 ③을 건너뛰어 모든 마스크를 0으로 둡니다(ShowFlag.LandscapeStitching, 틈 확인용).
          */
-        static void UpdateLods(const Renderer::FScene& Scene, const Engine::FSceneView& View, const RenderCore::FLandscapeLodSettings& Settings);
+        static void UpdateLods(const Renderer::FScene& Scene, const Engine::FSceneView& View, const RenderCore::FLandscapeLodSettings& Settings, bool Stitching = true);
 
         /**
          * @brief 디버그 오버레이 셰이더(LandscapeDebug.hlsl)와 위치만 읽는 입력 배치를 만듭니다. 셰이더를 다시 컴파일할 때도 불립니다.
