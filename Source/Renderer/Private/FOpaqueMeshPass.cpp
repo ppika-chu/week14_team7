@@ -80,12 +80,18 @@ namespace Renderer {
     }
 
     /**
-     * @brief 머티리얼 슬롯이 없으므로 프록시 머티리얼이 없으면 기본 머티리얼을 씁니다. 인덱스는 0번부터 공유 버퍼 전체(24,576개)입니다.
+     * @brief 머티리얼 슬롯이 없으므로 프록시 머티리얼이 없으면 기본 머티리얼을 씁니다. 인덱스는 공유 버퍼의 LOD 0 구간(시작 0, 24,576개)입니다.
      */
     void Renderer::FOpaqueMeshPass::AddLandscapeCommands(const Renderer::FScenePrimitive& Primitive, const Engine::FSceneViewFamily& Family, Core::TArray<Renderer::FMeshDrawCommand>& Commands) {
         const Renderer::FLandscapeResources* Resources{mRenderer->GetLandscapeResources()};
 
-        if (Resources == nullptr || Resources->GetIndexCount() == 0) {
+        if (Resources == nullptr) {
+            return;
+        }
+
+        const Renderer::FLandscapeLodRange Range{Resources->GetLodRange(0)};
+
+        if (Range.mIndexCount == 0) {
             return;
         }
 
@@ -99,7 +105,7 @@ namespace Renderer {
         Renderer::FMaterialPipeline* Pipeline{mRenderer->GetMaterialPipeline(*Material, Family.mViewMode, false, ReceiveShadows, false, false, true)};
 
         if (Pipeline != nullptr) {
-            Commands.emplace_back(Pipeline, Material, nullptr, &Primitive, 0, Resources->GetIndexCount());
+            Commands.emplace_back(Pipeline, Material, nullptr, &Primitive, Range.mFirstIndex, Range.mIndexCount);
         }
     }
 

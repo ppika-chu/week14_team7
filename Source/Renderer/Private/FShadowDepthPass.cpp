@@ -106,18 +106,24 @@ namespace Renderer {
     }
 
     /**
-     * @brief 불투명 패스와 같은 모양으로, 머티리얼 없이 공유 인덱스 버퍼 전체(24,576개)를 그립니다.
-     * @details 그림자를 드리울지는 Includes(mCastShadow)가 이미 걸렀습니다. 실행부는 mMesh가 없고 mLandscape가 있으면 지형 버퍼를 묶습니다.
+     * @brief 불투명 패스와 같은 모양으로, 머티리얼 없이 공유 인덱스 버퍼의 LOD 0 구간(시작 0, 24,576개)을 그립니다.
+     * @details 그림자를 드리울지는 Includes(mCastShadow)가 이미 걸렀습니다. 실행부는 mMesh가 없고 mLandscape가 있으면 지형 버퍼를 바인딩합니다.
      */
     void Renderer::FShadowDepthPass::AddLandscapeCommands(const Renderer::FScenePrimitive& Primitive, const Engine::FSceneViewFamily&, Core::TArray<Renderer::FMeshDrawCommand>& Commands) {
         const Renderer::FLandscapeResources* Resources{mRenderer->GetLandscapeResources()};
         Renderer::FMaterialPipeline* Pipeline{mRenderer->GetDepthPipeline(false, false, true)};
 
-        if (Resources == nullptr || Resources->GetIndexCount() == 0 || Pipeline == nullptr) {
+        if (Resources == nullptr || Pipeline == nullptr) {
             return;
         }
 
-        Commands.emplace_back(Pipeline, nullptr, nullptr, &Primitive, 0, Resources->GetIndexCount());
+        const Renderer::FLandscapeLodRange Range{Resources->GetLodRange(0)};
+
+        if (Range.mIndexCount == 0) {
+            return;
+        }
+
+        Commands.emplace_back(Pipeline, nullptr, nullptr, &Primitive, Range.mFirstIndex, Range.mIndexCount);
     }
 
 }
