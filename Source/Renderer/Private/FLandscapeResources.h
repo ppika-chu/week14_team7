@@ -8,11 +8,14 @@
 
 #include "Core/Types.h"
 #include "Core/Math/FBox.h"
+#include "Core/Math/FVector4.h"
 #include "RenderCore/FLandscapeLodSettings.h"
+#include "RenderCore/TConstantBuffer.h"
 #include "RenderCore/TIndexBuffer.h"
 
 namespace Engine {
     struct FSceneView;
+    struct FSceneViewFamily;
 }
 
 namespace Renderer {
@@ -20,6 +23,8 @@ namespace Renderer {
 }
 
 #include <d3d11.h>
+#include <span>
+#include <wrl/client.h>
 
 namespace Renderer {
 
@@ -103,8 +108,70 @@ namespace Renderer {
          */
         static void UpdateLods(const Renderer::FScene& Scene, const Engine::FSceneView& View, const RenderCore::FLandscapeLodSettings& Settings);
 
+        /**
+         * @brief 디버그 오버레이 셰이더(LandscapeDebug.hlsl)와 위치만 읽는 입력 배치를 만듭니다. 셰이더를 다시 컴파일할 때도 불립니다.
+         * @param[in] Device 자원을 만들 장치입니다.
+         * @param[in] VertexCode 컴파일한 정점 셰이더입니다.
+         * @param[in] PixelCode 컴파일한 픽셀 셰이더입니다.
+         * @return 성공하면 true입니다.
+         */
+        bool CreateShaders(ID3D11Device* Device, std::span<const Uint8> VertexCode, std::span<const Uint8> PixelCode);
+
+        /**
+         * @brief Show Flag가 켜져 있으면 조명된 지형 위에 LOD 색과 와이어프레임을 덧그립니다(A4).
+         * @details 본 패스와 같은 (LOD, 마스크) 구간을 그려서, 와이어프레임에 스티칭된 경계 칸도 그대로 보입니다.
+         *          깊이는 읽기만 하고 음수 깊이 보정으로 같은 면보다 살짝 앞에 그립니다.
+         *          LOD 색은 언리얼 BaseEngine.ini의 LODColorationColors(0 흰색, 1 빨강, 2 초록, 3 파랑), 와이어프레임은 파랑(LandscapeRender.cpp:2754)입니다.
+         *          호출 전에 뷰 상수(b1)와 장면 색·깊이 타깃이 묶여 있어야 합니다.
+         * @param[in] Context 그릴 장치 문맥입니다.
+         * @param[in] Scene 지형 프리미티브가 있는 장면입니다.
+         * @param[in] Family 카메라와 Show Flag입니다.
+         * @return 이번에 한 드로우 콜 수입니다.
+         */
+        Uint32 RenderDebug(ID3D11DeviceContext* Context, const Renderer::FScene& Scene, const Engine::FSceneViewFamily& Family) const;
+
     private:
         RenderCore::TIndexBuffer<Uint32> mIndexBuffer{};
+
+        /**
+         * @brief 디버그 오버레이 정점 셰이더입니다.
+         */
+        Microsoft::WRL::ComPtr<ID3D11VertexShader> mDebugVertexShader{};
+
+        /**
+         * @brief 디버그 오버레이 픽셀 셰이더입니다.
+         */
+        Microsoft::WRL::ComPtr<ID3D11PixelShader> mDebugPixelShader{};
+
+        /**
+         * @brief 지형 정점(32바이트) 중 위치(0번 바이트)만 읽는 입력 배치입니다.
+         */
+        Microsoft::WRL::ComPtr<ID3D11InputLayout> mDebugInputLayout{};
+
+        /**
+         * @brief LOD 색을 반투명하게 섞는 블렌드 상태입니다.
+         */
+        Microsoft::WRL::ComPtr<ID3D11BlendState> mDebugBlend{};
+
+        /**
+         * @brief 깊이를 읽기만 하고(같거나 가까우면 통과) 쓰지 않는 상태입니다.
+         */
+        Microsoft::WRL::ComPtr<ID3D11DepthStencilState> mDebugDepth{};
+
+        /**
+         * @brief LOD 색용: 면을 채우고 깊이를 카메라 쪽으로 살짝 당깁니다.
+         */
+        Microsoft::WRL::ComPtr<ID3D11RasterizerState> mDebugSolidRasterizer{};
+
+        /**
+         * @brief 와이어프레임용: 선으로 그리고 깊이를 카메라 쪽으로 살짝 당깁니다.
+         */
+        Microsoft::WRL::ComPtr<ID3D11RasterizerState> mDebugWireRasterizer{};
+
+        /**
+         * @brief 디버그 색 상수(b5)입니다.
+         */
+        RenderCore::TConstantBuffer<FVector4> mDebugConstants{};
 
         Core::TStaticArray<FLandscapeLodRange, LodCount * MaskCount> mLodRanges{};
     };

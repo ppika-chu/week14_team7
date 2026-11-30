@@ -89,6 +89,16 @@ namespace Engine {
          * @brief 월드 축 표시 여부입니다.
          */
         bool mAxes{true};
+
+        /**
+         * @brief 조명된 지형 위에 지금 LOD의 삼각형 선을 파란색으로 덧그릴지 나타냅니다(언리얼 Landscape.DebugViewMode 6, WireframeOnTop).
+         */
+        bool mLandscapeWireframe{};
+
+        /**
+         * @brief 지형 컴포넌트를 LOD 색(0 흰색, 1 빨강, 2 초록, 3 파랑)으로 반투명하게 덧칠할지 나타냅니다(언리얼 Landscape.DebugViewMode 5).
+         */
+        bool mLandscapeLODColoration{};
     };
 
 }

@@ -10,6 +10,8 @@
 #include "Engine/Landscape/ULandscapeComponent.h"
 #include "Engine/FSceneView.h"
 #include "Engine/Landscape/FLandscapeRenderData.h"
+#include "Engine/FSceneViewFamily.h"
+#include "FMeshPass.h"
 #include "FScene.h"
 #include "FScenePrimitive.h"
 
@@ -107,7 +109,118 @@ namespace Renderer {
 
         mLodRanges = Ranges;
 
+        // 디버그 오버레이(A4)의 상태: 반투명 섞기, 깊이 읽기만, 깊이를 카메라 쪽으로 살짝 당기는 래스터라이저 2개
+        D3D11_BLEND_DESC Blend{};
+        Blend.RenderTarget[0].BlendEnable = true;
+        Blend.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+        Blend.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+        Blend.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+        Blend.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+        Blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+        Blend.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+        Blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+
+        D3D11_DEPTH_STENCIL_DESC Depth{};
+        Depth.DepthEnable = true;
+        Depth.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+        Depth.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+
+        // 값은 렌더러의 디버그 메시 래스터라이저(Renderer.cpp의 DebugMeshRasterizer)와 같습니다.
+        D3D11_RASTERIZER_DESC Rasterizer{};
+        Rasterizer.FillMode = D3D11_FILL_SOLID;
+        Rasterizer.CullMode = D3D11_CULL_NONE;
+        Rasterizer.DepthClipEnable = true;
+        Rasterizer.DepthBias = -2;
+        Rasterizer.SlopeScaledDepthBias = -1.0f;
+        Rasterizer.DepthBiasClamp = -0.00005f;
+
+        D3D11_RASTERIZER_DESC WireRasterizer{Rasterizer};
+        WireRasterizer.FillMode = D3D11_FILL_WIREFRAME;
+        WireRasterizer.AntialiasedLineEnable = true;
+
+        if (!mDebugConstants.Create(Device, Error) || FAILED(Device->CreateBlendState(&Blend, mDebugBlend.GetAddressOf())) || FAILED(Device->CreateDepthStencilState(&Depth, mDebugDepth.GetAddressOf())) || FAILED(Device->CreateRasterizerState(&Rasterizer, mDebugSolidRasterizer.GetAddressOf())) || FAILED(Device->CreateRasterizerState(&WireRasterizer, mDebugWireRasterizer.GetAddressOf()))) {
+            Core::ErrorHandler::Report("Landscape", "Cannot create the landscape debug overlay states: " + Error, Core::ErrorHandler::EErrorLevel::Error);
+
+            return false;
+        }
+
         return true;
+    }
+
+    bool Renderer::FLandscapeResources::CreateShaders(ID3D11Device* Device, std::span<const Uint8> VertexCode, std::span<const Uint8> PixelCode) {
+        Microsoft::WRL::ComPtr<ID3D11VertexShader> Vertex{};
+        Microsoft::WRL::ComPtr<ID3D11PixelShader> Pixel{};
+        Microsoft::WRL::ComPtr<ID3D11InputLayout> Layout{};
+
+        // Engine::FLandscapeVertex(32바이트)에서 위치(0번 바이트)만 읽습니다. 정점 버퍼는 본 패스와 같은 것을 슬롯 0에 묶습니다.
+        constexpr D3D11_INPUT_ELEMENT_DESC Elements[]{{"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0}};
+
+        if (FAILED(Device->CreateVertexShader(VertexCode.data(), VertexCode.size(), nullptr, Vertex.GetAddressOf())) || FAILED(Device->CreatePixelShader(PixelCode.data(), PixelCode.size(), nullptr, Pixel.GetAddressOf())) || FAILED(Device->CreateInputLayout(Elements, 1, VertexCode.data(), VertexCode.size(), Layout.GetAddressOf()))) {
+            return false;
+        }
+
+        mDebugVertexShader = std::move(Vertex);
+        mDebugPixelShader = std::move(Pixel);
+        mDebugInputLayout = std::move(Layout);
+
+        return true;
+    }
+
+    Uint32 Renderer::FLandscapeResources::RenderDebug(ID3D11DeviceContext* Context, const Renderer::FScene& Scene, const Engine::FSceneViewFamily& Family) const {
+        const bool Coloration{Family.mShowFlags.mLandscapeLODColoration};
+        const bool Wireframe{Family.mShowFlags.mLandscapeWireframe};
+
+        if ((!Coloration && !Wireframe) || mDebugVertexShader == nullptr || mDebugPixelShader == nullptr) {
+            return 0;
+        }
+
+        // 언리얼 BaseEngine.ini LODColorationColors의 앞 4개(흰, 빨, 초, 파)에 알파 0.35, 와이어프레임은 파랑
+        constexpr float Alpha{0.35f};
+        const Core::TStaticArray<FVector4, LodCount> LodColors{FVector4{1.0f, 1.0f, 1.0f, Alpha}, FVector4{1.0f, 0.0f, 0.0f, Alpha}, FVector4{0.0f, 1.0f, 0.0f, Alpha}, FVector4{0.0f, 0.0f, 1.0f, Alpha}};
+        const FVector4 WireColor{0.0f, 0.0f, 1.0f, 1.0f};
+
+        Context->IASetInputLayout(mDebugInputLayout.Get());
+        Context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        Context->VSSetShader(mDebugVertexShader.Get(), nullptr, 0);
+        Context->PSSetShader(mDebugPixelShader.Get(), nullptr, 0);
+        Context->OMSetBlendState(mDebugBlend.Get(), nullptr, 0xFFFFFFFF);
+        Context->OMSetDepthStencilState(mDebugDepth.Get(), 0);
+        mDebugConstants.Bind(Context, RenderCore::EShaderStage::Pixel, 5);
+        mIndexBuffer.Bind(Context);
+
+        Uint32 DrawCalls{};
+
+        for (const Renderer::FScenePrimitive& Primitive : Scene.GetPrimitives()) {
+            if (Primitive.mProxy.mLandscape == nullptr || !Primitive.mLandscapeVertices.IsCreated() || !Primitive.mObjectBuffer.IsCreated() || !Renderer::FMeshPass::IsVisible(Family.mView.mViewProjection, Primitive.mProxy.mBounds)) {
+                continue;
+            }
+
+            // 본 패스와 같은 구간이라 스티칭된 경계 칸도 와이어프레임에 그대로 보입니다.
+            const Renderer::FLandscapeLodRange Range{GetLodRange(Primitive.mLandscapeLod, Primitive.mLandscapeMask)};
+
+            if (Range.mIndexCount == 0) {
+                continue;
+            }
+
+            Primitive.mLandscapeVertices.Bind(Context, 0);
+            Primitive.mObjectBuffer.Bind(Context, RenderCore::EShaderStage::Vertex, 0);
+
+            if (Coloration) {
+                Context->RSSetState(mDebugSolidRasterizer.Get());
+                mDebugConstants.Update(Context, LodColors[static_cast<Index_t>(std::clamp(Primitive.mLandscapeLod, 0, LodCount - 1))]);
+                Context->DrawIndexed(Range.mIndexCount, Range.mFirstIndex, 0);
+                ++DrawCalls;
+            }
+
+            if (Wireframe) {
+                Context->RSSetState(mDebugWireRasterizer.Get());
+                mDebugConstants.Update(Context, WireColor);
+                Context->DrawIndexed(Range.mIndexCount, Range.mFirstIndex, 0);
+                ++DrawCalls;
+            }
+        }
+
+        return DrawCalls;
     }
 
     const RenderCore::TIndexBuffer<Uint32>& Renderer::FLandscapeResources::GetIndexBuffer() const {

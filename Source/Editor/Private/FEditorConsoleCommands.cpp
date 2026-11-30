@@ -417,6 +417,8 @@ namespace Editor {
             }});
         }};
         RegisterShowFlag("ShowFlag.Fog", &Engine::FEngineShowFlags::mFog);
+        RegisterShowFlag("ShowFlag.LandscapeWireframe", &Engine::FEngineShowFlags::mLandscapeWireframe);
+        RegisterShowFlag("ShowFlag.LandscapeLODColoration", &Engine::FEngineShowFlags::mLandscapeLODColoration);
         RegisterShowFlag("ShowFlag.DepthOfField", &Engine::FEngineShowFlags::mDepthOfField);
         RegisterShowFlag("ShowFlag.FXAA", &Engine::FEngineShowFlags::mFXAA);
         RegisterShowFlag("ShowFlag.Shadows", &Engine::FEngineShowFlags::mShadows);
