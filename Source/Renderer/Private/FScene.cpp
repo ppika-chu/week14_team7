@@ -17,11 +17,16 @@
 #include "FObjectConstants.h"
 #include "FScenePrimitive.h"
 #include "Core/Base/ErrorHandler.h"
+#include "Core/Log/Log.h"
 
 #include <algorithm>
 #include <span>
 
 namespace Renderer {
+
+    namespace {
+        DEFINE_LOG_CATEGORY_STATIC(LogLandscapeRender, Log, All);
+    }
 
     /**
      * @brief FScene의 초기 상태와 전달받은 의존성을 구성합니다.
@@ -34,7 +39,14 @@ namespace Renderer {
     /**
      * @brief 객체의 수명을 끝내고 소유한 리소스를 정리합니다.
      */
-    Renderer::FScene::~FScene() = default;
+    Renderer::FScene::~FScene() {
+        // A5: 월드가 파괴되면 장면째로 지형 정점 버퍼가 해제되는지 로그로 확인합니다.
+        const auto Count{std::ranges::count_if(mPrimitives, [](const Renderer::FScenePrimitive& Primitive) { return Primitive.mLandscapeVertices.IsCreated(); })};
+
+        if (Count > 0) {
+            MACAW_LOG(LogLandscapeRender, Log, "Scene destroyed: released {} landscape vertex buffers.", Count);
+        }
+    }
 
     /**
      * @brief 컴포넌트 GUID를 키로 높이 안개 프록시를 렌더 장면에 추가하거나 교체합니다.
@@ -259,6 +271,11 @@ namespace Renderer {
             mCasterRevision = Core::FRevision::Next();
         }
 
+        // A5: 지형 컴포넌트가 등록 해제되면 정점 버퍼도 이 프리미티브와 함께 사라집니다.
+        if (mPrimitives[Index].mLandscapeVertices.IsCreated()) {
+            MACAW_LOG(LogLandscapeRender, Log, "Landscape vertex buffer released (section {}, {}).", mPrimitives[Index].mProxy.mLandscape != nullptr ? mPrimitives[Index].mProxy.mLandscape->mSectionBaseX : -1, mPrimitives[Index].mProxy.mLandscape != nullptr ? mPrimitives[Index].mProxy.mLandscape->mSectionBaseY : -1);
+        }
+
         if (Index + 1 != mPrimitives.size()) {
             mPrimitives[Index] = std::move(mPrimitives.back());
             mIndices[mPrimitives[Index].mProxy.mId] = Index;
@@ -463,6 +480,7 @@ namespace Renderer {
         }
 
         Primitive.mUploadedLandscape = Data;
+        MACAW_LOG(LogLandscapeRender, Log, "Landscape vertex buffer created (section {}, {}, {} vertices).", Data->mSectionBaseX, Data->mSectionBaseY, Data->mVertices.size());
     }
 
     void Renderer::FScene::UploadCloth(Renderer::FScenePrimitive& Primitive) {

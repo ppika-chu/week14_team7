@@ -14,6 +14,7 @@
 #include "FMeshPass.h"
 #include "FScene.h"
 #include "FScenePrimitive.h"
+#include "RendererStats.h"
 
 #include <algorithm>
 #include <cmath>
@@ -108,6 +109,7 @@ namespace Renderer {
         }
 
         mLodRanges = Ranges;
+        Renderer::RendererStats::LandscapeIndexRanges.Set(static_cast<double>(Ranges.size()));
 
         // 디버그 오버레이(A4)의 상태: 반투명 섞기, 깊이 읽기만, 깊이를 카메라 쪽으로 살짝 당기는 래스터라이저 2개
         D3D11_BLEND_DESC Blend{};
@@ -314,6 +316,31 @@ namespace Renderer {
             Components[Index]->mLandscapeLod = Lods[Index];
             Components[Index]->mLandscapeMask = Mask;
         }
+
+        // Stat (마지막 뷰 기준). 지형 없는 씬이면 모두 0이 됩니다.
+        Core::TStaticArray<Uint32, LodCount> LodCounts{};
+        Uint32 Drawn{};
+        Uint32 VertexBuffers{};
+
+        for (Index_t Index = 0; Index < Components.size(); ++Index) {
+            ++LodCounts[static_cast<Index_t>(std::clamp(Lods[Index], 0, LodCount - 1))];
+
+            if (Renderer::FMeshPass::IsVisible(View.mViewProjection, Components[Index]->mProxy.mBounds)) {
+                ++Drawn;
+            }
+
+            if (Components[Index]->mLandscapeVertices.IsCreated()) {
+                ++VertexBuffers;
+            }
+        }
+
+        Renderer::RendererStats::LandscapeTotal.Set(static_cast<double>(Components.size()));
+        Renderer::RendererStats::LandscapeDrawn.Set(Drawn);
+        Renderer::RendererStats::LandscapeVertexBuffers.Set(VertexBuffers);
+        Renderer::RendererStats::LandscapeLod0.Set(LodCounts[0]);
+        Renderer::RendererStats::LandscapeLod1.Set(LodCounts[1]);
+        Renderer::RendererStats::LandscapeLod2.Set(LodCounts[2]);
+        Renderer::RendererStats::LandscapeLod3.Set(LodCounts[3]);
     }
 
 }
