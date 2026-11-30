@@ -466,8 +466,13 @@ namespace PhysicsRuntime {
          */
         void UpdateMassProperties(physx::PxRigidDynamic& Dynamic) const;
 
+    public:
+
         /**
          * @brief 충돌 참여 방식과 응답을 실제 바디의 모든 형상 플래그와 필터 데이터에 반영합니다.
+         * @details word0에 응답 값을 대입하고 쿼리·시뮬레이션 참여 플래그를 정합니다. 다른 word는 건드리지 않습니다.
+         *          InitBody는 안에서 부르고, 강체를 직접 만들어 SetPhysicsActor로 넘긴 쪽(예: 지형 충돌)은 그 뒤에 직접 부릅니다.
+         *          언리얼에서 컴포넌트가 FPhysicsFilterBuilder로 형상 필터를 채우는 단계(LandscapeCollision.cpp:418)에 해당합니다.
          * @note 바디가 없으면 아무 일도 하지 않습니다.
          */
         void ApplyCollisionSettings() const;
