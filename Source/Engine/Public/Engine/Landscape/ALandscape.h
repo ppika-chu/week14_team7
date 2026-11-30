@@ -19,6 +19,23 @@ namespace Engine {
 
     struct FHeightmapData;
 
+    /** @brief 각 레이어의 텍스처 한 장이 차지하는 월드 길이(m)입니다. */
+    USTRUCT()
+    struct FLandscapeTileSizes {
+        GENERATED_BODY()
+
+        UPROPERTY(Edit, Serialize)
+        float mR{1.0f};
+        UPROPERTY(Edit, Serialize)
+        float mG{1.0f};
+        UPROPERTY(Edit, Serialize)
+        float mB{1.0f};
+        UPROPERTY(Edit, Serialize)
+        float mA{1.0f};
+
+        bool operator==(const FLandscapeTileSizes&) const = default;
+    };
+
     /**
      * @brief 하이트맵 파일 경로를 씬에 저장하고, 읽은 높이 데이터 한 벌을 소유하는 지형 액터입니다.
      * @details 크기는 언리얼처럼 루트 컴포넌트 스케일로만 정합니다. 스케일 X, Y = 샘플 간격(m), 스케일 Z = 높이 배율입니다.
@@ -76,6 +93,9 @@ namespace Engine {
          */
         bool SetHeightRange(float HeightRange);
 
+        const FLandscapeTileSizes& GetTileSizes() const;
+        bool SetTileSizes(const FLandscapeTileSizes& Sizes);
+
         /**
          * @brief 저장된 경로에서 하이트맵을 다시 읽습니다. 실패하면 경고를 남기고 테스트 하이트맵을 씁니다.
          * @details 경로를 실제 파일 위치로 바꾸려면 월드의 에셋 관리자가 필요해서, 월드가 없으면 테스트 하이트맵만 만듭니다.
@@ -132,6 +152,8 @@ namespace Engine {
          */
         Int32 GetExpectedComponentCount() const;
 
+        void MarkLandscapeMaterialDirty();
+
         /**
          * @brief 하이트맵 파일의 Content 기준 경로입니다. 비어 있으면 테스트 하이트맵을 씁니다.
          */
@@ -143,6 +165,9 @@ namespace Engine {
          */
         UPROPERTY(Edit, Category = "Landscape", Name = "HeightRange", Getter = GetHeightRange, Setter = SetHeightRange)
         float mHeightRangeView{};
+
+        UPROPERTY(Edit, Serialize, Category = "Landscape", Name = "TileSizeMeters", Getter = GetTileSizes, Setter = SetTileSizes)
+        Engine::FLandscapeTileSizes mTileSizes{};
 
         /**
          * @brief 읽은 높이 데이터 한 벌입니다. 렌더·충돌·내비가 같은 데이터를 공유하도록 shared_ptr로 둡니다.

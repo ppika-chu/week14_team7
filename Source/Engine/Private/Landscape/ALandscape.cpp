@@ -105,6 +105,32 @@ namespace Engine {
         return Engine::FHeightmapData::LocalHeightSpan * GetActorTransform().mScale.z;
     }
 
+    const FLandscapeTileSizes& ALandscape::GetTileSizes() const {
+        return mTileSizes;
+    }
+
+    bool ALandscape::SetTileSizes(const FLandscapeTileSizes& Sizes) {
+        for (const float Size : {Sizes.mR, Sizes.mG, Sizes.mB, Sizes.mA}) {
+            if (!std::isfinite(Size) || Size <= 0.0f) {
+                return false;
+            }
+        }
+
+        if (mTileSizes != Sizes) {
+            mTileSizes = Sizes;
+            MarkLandscapeMaterialDirty();
+        }
+        return true;
+    }
+
+    void ALandscape::MarkLandscapeMaterialDirty() {
+        for (const auto& Component : GetComponents()) {
+            if (auto* Chunk{CoreUObject::Cast<ULandscapeComponent>(Component.get())}) {
+                Chunk->MarkRenderStateDirty();
+            }
+        }
+    }
+
     /**
      * @brief 예: 8m 입력 → 스케일 Z = 8 / 512 ≈ 0.0156. 저장되는 값은 스케일 Z 하나입니다.
      */
