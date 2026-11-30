@@ -298,6 +298,22 @@ namespace PhysicsRuntime {
         return true;
     }
 
+    void PhysicsRuntime::FBodyInstance::SetPhysicsActor(std::unique_ptr<physx::PxRigidActor, PhysicsRuntime::FPhysXRelease> Actor, PhysicsRuntime::FPhysicsScene& Scene) {
+        // TermBody는 소유자까지 지우므로 쓰지 않습니다. 먼저 기록한 SetOwnerComponent 값을 유지하고 이전 강체만 해제합니다.
+        if (mActor != nullptr) {
+            UnregisterVehicle(mScene, *this);
+            mActor.reset();
+        }
+
+        mActor = std::move(Actor);
+        mScene = &Scene;
+        mBodyScale = FVector{1.0f, 1.0f, 1.0f};
+    }
+
+    void PhysicsRuntime::FBodyInstance::SetOwnerComponent(Engine::UPrimitiveComponent* Component) {
+        mOwnerComponent = Component;
+    }
+
     /**
      * @brief 실제 바디를 장면에서 제거하고 해제합니다.
      */

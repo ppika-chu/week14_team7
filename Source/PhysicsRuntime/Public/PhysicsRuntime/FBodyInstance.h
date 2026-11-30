@@ -477,6 +477,22 @@ namespace PhysicsRuntime {
          */
         void ApplyCollisionSettings() const;
 
+        /**
+         * @brief 바깥에서 만든 PhysX 강체를 이 바디의 강체로 받습니다. 언리얼 FBodyInstance::SetPhysicsActor(BodyInstance.h:713)와 같은 자리입니다.
+         * @details 강체 생성, 형상 부착, userData, 필터, 씬 추가는 호출한 쪽이 합니다(언리얼 LandscapeCollision.cpp:390-530).
+         *          이 함수는 소유권과 씬만 기록합니다. 형상 크기는 형상 배율에 이미 들어 있으므로 바디 스케일은 1로 둡니다.
+         *          기존 강체가 있으면 먼저 해제하지만, SetOwnerComponent로 기록한 소유자는 그대로 둡니다.
+         * @param[in] Actor 소유권을 넘길 강체입니다. userData는 이 바디 주소여야 sweep·overlap 질의에 잡힙니다.
+         * @param[in] Scene 강체를 넣을 물리 장면입니다. 이 바디가 해제될 때까지 유지되어야 합니다.
+         */
+        void SetPhysicsActor(std::unique_ptr<physx::PxRigidActor, PhysicsRuntime::FPhysXRelease> Actor, PhysicsRuntime::FPhysicsScene& Scene);
+
+        /**
+         * @brief 바디를 소유하는 컴포넌트를 기록합니다. 언리얼 FBodyInstance::OwnerComponent(BodyInstance.h:734)에 대입하는 것과 같습니다.
+         * @param[in] Component 소유 컴포넌트의 비소유 주소입니다.
+         */
+        void SetOwnerComponent(Engine::UPrimitiveComponent* Component);
+
     private:
 
         /**
