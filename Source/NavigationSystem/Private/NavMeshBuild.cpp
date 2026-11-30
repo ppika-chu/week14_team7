@@ -134,3 +134,37 @@ bool NavigationSystem::BuildCompactHeightfield(const rcConfig& Config,
     return true;
 }
 
+bool NavigationSystem::BuildPolyMesh(const rcConfig& Config,
+    rcCompactHeightfield& Compact,
+    rcPolyMesh& OutPolyMesh,
+    rcPolyMeshDetail& OutDetailMesh) {
+
+    // 거리장 -> Watershed -> 윤곽 -> rcPolyMesh, 디테일 메시 변환 함수 
+
+    FNavBuildContext Context{};
+    std::unique_ptr<rcContourSet, decltype(&rcFreeContourSet)> ContourSet{ rcAllocContourSet(), &rcFreeContourSet };
+
+    if (ContourSet == nullptr) {
+        return false;
+    }
+
+    // 벽에서 깎기
+    if (!rcErodeWalkableArea(&Context, Config.walkableRadius, Compact)) return false;
+    
+    // 거리장
+    if (!rcBuildDistanceField(&Context, Compact)) return false;
+
+    // Watershed 구역
+    if (!rcBuildRegions(&Context, Compact, Config.borderSize, Config.minRegionArea, Config.mergeRegionArea)) return false;
+
+    // 윤곽
+    if (!rcBuildContours(&Context, Compact, Config.maxSimplificationError, Config.maxEdgeLen, *ContourSet)) return false;
+
+    // 다각형
+    if (!rcBuildPolyMesh(&Context, *ContourSet, Config.maxVertsPerPoly, OutPolyMesh)) return false;
+
+    // 디테일 메시
+    if (!rcBuildPolyMeshDetail(&Context, OutPolyMesh, Compact, Config.detailSampleDist, Config.detailSampleMaxError, OutDetailMesh)) return false;
+
+    return true;
+}

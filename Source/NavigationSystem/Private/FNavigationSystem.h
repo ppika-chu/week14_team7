@@ -33,5 +33,8 @@ namespace NavigationSystem {
         rcCompactHeightfield* mCompact = nullptr;
         bool mNavMeshBuilt{};
         FNavMeshBuildSettings mBuildSettings;
+
+        rcPolyMesh* mPolyMesh = nullptr;
+        rcPolyMeshDetail* mPolyDetail = nullptr;
     };
 }

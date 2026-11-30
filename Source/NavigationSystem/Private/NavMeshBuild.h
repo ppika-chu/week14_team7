@@ -27,4 +27,9 @@ namespace NavigationSystem {
         const Core::TArray<Int32>& Tris,
         rcCompactHeightfield& OutCompact);
 
+    bool BuildPolyMesh(const rcConfig& Config,
+        rcCompactHeightfield& Compact,
+        rcPolyMesh& OutPolyMesh,
+        rcPolyMeshDetail& OutDetailMesh);
+
 }

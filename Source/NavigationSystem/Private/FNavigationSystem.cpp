@@ -35,6 +35,11 @@ void NavigationSystem::FNavigationSystem::CleanUp()
 	rcFreeCompactHeightfield(mCompact);
 	mCompact = nullptr;
 	mNavMeshBuilt = false;
+
+	rcFreePolyMesh(mPolyMesh);
+	mPolyMesh = nullptr;
+	rcFreePolyMeshDetail(mPolyDetail);
+	mPolyDetail = nullptr;
 }
 
 Engine::FPathFindingResult NavigationSystem::FNavigationSystem::FindPathSync
@@ -69,6 +74,14 @@ bool NavigationSystem::FNavigationSystem::BuildNavMesh(const Engine::FNavAgentPr
 	mCompact = rcAllocCompactHeightfield();
 	if (mCompact == nullptr) return false;
 
+	rcFreePolyMesh(mPolyMesh);
+	mPolyMesh = rcAllocPolyMesh();
+	if (mPolyMesh == nullptr) return false;
+
+	rcFreePolyMeshDetail(mPolyDetail);
+	mPolyDetail = rcAllocPolyMeshDetail();
+	if (mPolyDetail == nullptr) return false;
+
 	Core::TArray<float> Verts{};
 	Core::TArray<Int32> Tris{};
 	rcConfig Config{};
@@ -76,6 +89,7 @@ bool NavigationSystem::FNavigationSystem::BuildNavMesh(const Engine::FNavAgentPr
 	if (!GatherNavGeometry(*mWorld, Verts, Tris)) return false;		// 입력 모으기(월드->삼각형덩어리)
 	if (!BuildRcConfig(mBuildSettings, Agent, Verts, Config)) return false;		// m - > Recast 설정
 	if (!BuildCompactHeightfield(Config, Verts, Tris, *mCompact)) return false;	// 삼각형을 복셀 규격으로 굽기
+	if (!BuildPolyMesh(Config, *mCompact, *mPolyMesh, *mPolyDetail)) return false;	// 복셀을 볼록다각형으로 쪼개기
 
 	mNavMeshBuilt = true;
 	return true;
