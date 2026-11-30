@@ -140,8 +140,9 @@ namespace Engine {
 
         /**
          * @brief 디테일 패널에 높이 폭(m)을 보여 주고 입력받는 자리입니다. 값은 Getter·Setter가 스케일 Z로 읽고 쓰므로 이 멤버는 쓰지 않으며 저장하지 않습니다.
+         *          Transient라 PIE 복제에서도 복사하지 않습니다. 복제 중에는 루트 컴포넌트가 아직 연결되지 않아 Setter가 실패하기 때문입니다(높이 폭은 루트 변환의 스케일 Z로 함께 복사됩니다).
          */
-        UPROPERTY(Edit, Category = "Landscape", Name = "HeightRange", Getter = GetHeightRange, Setter = SetHeightRange)
+        UPROPERTY(Edit, Transient, Category = "Landscape", Name = "HeightRange", Getter = GetHeightRange, Setter = SetHeightRange)
         float mHeightRangeView{};
 
         /**
