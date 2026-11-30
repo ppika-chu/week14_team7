@@ -89,6 +89,21 @@ namespace Engine {
          * @brief 월드 축 표시 여부입니다.
          */
         bool mAxes{true};
+
+        /**
+         * @brief 지형을 와이어 프레임으로 표시할지?
+         */
+        bool mLandscapeWireframe{};
+
+        /**
+         * @brief 지형 LOD 단계를 색으로 구분해 표시할지? 
+         */
+        bool mLODColoration{};
+
+        /**
+         * @brief 내비메시 표시 여부?
+         */
+        bool mNavigation{};
     };
 
 }

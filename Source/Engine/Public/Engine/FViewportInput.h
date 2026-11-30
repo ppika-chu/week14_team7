@@ -83,6 +83,11 @@ namespace Engine {
         bool mFocusSelection{};
 
         /**
+         * @brief 내비게이션 표시 끄고 키기
+         */
+        bool mNavigation{};
+
+        /**
          * @brief 삭제 키 입력입니다.
          */
         bool mDelete{};
