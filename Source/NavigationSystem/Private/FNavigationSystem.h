@@ -8,6 +8,8 @@
 
 #include "Engine/AI/Navigation/UNavigationSystemBase.h"
 #include "Core/Types.h"
+#include "recastnavigation/Recast.h"
+#include "NavMeshBuild.h"
 
 
 namespace NavigationSystem {
@@ -21,8 +23,15 @@ namespace NavigationSystem {
             const Engine::FPathFindingQuery& Query) override;
 
     private:
+        bool BuildNavMesh(const Engine::FNavAgentProperties& Agent);
+
+    private:
         Engine::UWorld* mWorld{};
         Engine::ENavigationSystemRunMode mRunMode{ Engine::ENavigationSystemRunMode::Invalid };
         Core::TArray <Engine::FNavPathWeakPtr> mIssuedPaths{};
+
+        rcCompactHeightfield* mCompact = nullptr;
+        bool mNavMeshBuilt{};
+        FNavMeshBuildSettings mBuildSettings;
     };
 }

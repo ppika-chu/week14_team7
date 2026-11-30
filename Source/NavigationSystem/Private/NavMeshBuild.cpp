@@ -1,4 +1,5 @@
 #include "NavMeshBuild.h"
+#include "Core/Log/Log.h"
 
 /**
  * @file NavMeshBuild.cpp
@@ -6,10 +7,42 @@
  * @ingroup NavigationSystem
  */
 
+namespace {
+    DEFINE_LOG_CATEGORY_STATIC(LogNavMesh, Log, All);
+
+    /**
+     * @brief Recast가 내부에서 내는 메시지를 엔진 로그로 넘깁니다.
+     */
+    class FNavBuildContext : public rcContext {
+    protected:
+        /**
+         * @brief Recast의 로그 한 줄을 받아 심각도에 맞는 엔진 로그로 남깁니다.
+         * @param[in] Category Recast가 매긴 심각도입니다.
+         * @param[in] Message 로그 내용이며 널 종료가 보장되지 않습니다.
+         * @param[in] Length Message의 길이입니다.
+         */
+        void doLog(const rcLogCategory Category, const char* Message, const int Length) override {
+            const Core::FString Text{ Message, static_cast<std::size_t>(Length) };
+
+            if (Category == RC_LOG_ERROR) {
+                MACAW_LOG(LogNavMesh, Error, "Recast: {}", Text);
+            }
+            else if (Category == RC_LOG_WARNING) {
+                MACAW_LOG(LogNavMesh, Warning, "Recast: {}", Text);
+            }
+            else {
+                MACAW_LOG(LogNavMesh, Log, "Recast: {}", Text);
+            }
+        }
+    };
+}
+
 bool NavigationSystem::BuildRcConfig(const FNavMeshBuildSettings& Settings,
     const Engine::FNavAgentProperties& Agent,
     const Core::TArray<float>& Verts,
     rcConfig& OutConfig) {
+
+    //  m - > Recast 설정
 
     OutConfig = {};
 
@@ -40,3 +73,64 @@ bool NavigationSystem::BuildRcConfig(const FNavMeshBuildSettings& Settings,
 
     return true;
 }
+
+bool NavigationSystem::BuildCompactHeightfield(const rcConfig& Config,
+    const Core::TArray<float>& Verts,
+    const Core::TArray<Int32>& Tris,
+    rcCompactHeightfield& OutCompact) {
+
+    // 삼각형을 복셸 규격으로 굽기
+
+    if (Verts.size() == 0 || Verts.size() % 3 != 0) return false;
+    if (Tris.size() == 0 || Tris.size() % 3 != 0) return false;
+
+    std::unique_ptr<rcHeightfield, decltype(&rcFreeHeightField)> Heightfield{ rcAllocHeightfield(), &rcFreeHeightField };
+
+    if (Heightfield == nullptr) {
+        return false;
+    }
+
+    FNavBuildContext Context{};
+
+    // 1. 높이 필드 제작
+    if (!rcCreateHeightfield(&Context, *Heightfield, Config.width, Config.height,
+        Config.bmin, Config.bmax, Config.cs, Config.ch)) {
+        return false;
+    }
+
+    // 2. 삼각형 배열 제작
+    Core::TArray<unsigned char> Areas(Tris.size() / 3, 0);
+    const int VertCount{ static_cast<int>(Verts.size() / 3) };
+    const int TriCount{ static_cast<int>(Tris.size() / 3) };
+
+
+    // 3. 경사 판정
+    rcMarkWalkableTriangles(&Context, Config.walkableSlopeAngle, Verts.data(),
+        VertCount, Tris.data(), TriCount, Areas.data());
+
+
+
+    // 4. 복셀화
+    if (!rcRasterizeTriangles(&Context, Verts.data(), VertCount,
+        Tris.data(), Areas.data(), TriCount,
+        *Heightfield, Config.walkableClimb)) {
+        return false;
+    }
+
+
+    // 5. 필터(낮은턱, 절벽끝, 낮은 천장)
+    rcFilterLowHangingWalkableObstacles(&Context, Config.walkableClimb, *Heightfield);
+    rcFilterLedgeSpans(&Context, Config.walkableHeight, Config.walkableClimb, *Heightfield);
+    rcFilterWalkableLowHeightSpans(&Context, Config.walkableHeight, *Heightfield);
+
+
+    // 6. 압축 (rcHeightfield -> rcCompactHeightfield)
+    if (!rcBuildCompactHeightfield(&Context, Config.walkableHeight,
+        Config.walkableClimb, *Heightfield, OutCompact)) {
+        return false;
+    }
+
+
+    return true;
+}
+

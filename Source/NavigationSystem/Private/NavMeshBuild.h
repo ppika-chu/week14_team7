@@ -21,4 +21,10 @@ namespace NavigationSystem {
         const Engine::FNavAgentProperties& Agent,
         const Core::TArray<float>& Verts,
         rcConfig& OutConfig);
+
+    bool BuildCompactHeightfield(const rcConfig& Config,
+        const Core::TArray<float>& Verts,
+        const Core::TArray<Int32>& Tris,
+        rcCompactHeightfield& OutCompact);
+
 }
