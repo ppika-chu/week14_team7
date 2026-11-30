@@ -668,6 +668,10 @@ namespace Engine {
         }
     }
 
+    PhysicsRuntime::FBodyInstance& Engine::UPrimitiveComponent::GetMutableBodyInstance() {
+        return mBodyInstance;
+    }
+
     /**
      * @brief 바디를 물리 장면에서 해제합니다.
      */
