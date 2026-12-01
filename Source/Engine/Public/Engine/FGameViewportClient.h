@@ -116,6 +116,14 @@ namespace Engine {
         const std::optional<Engine::FHitResult>& GetCursorHit() const;
 
         /**
+         * @brief 클릭 이동의 출발점인 플레이어 위치를 반환합니다(언리얼 PlayerController::GetPawn()->GetActorLocation()).
+         * @details 플레이어 폰 조회가 없어 카메라가 따라가는 액터를 씁니다. 카메라 매니저의 뷰 타깃이 있으면 그 액터,
+         *          없으면 활성 카메라 컴포넌트를 가진 액터입니다. 예: 3인칭 캐릭터에 붙은 카메라면 그 캐릭터 위치입니다.
+         * @return 플레이어 액터의 월드 위치이며, 월드나 카메라가 없으면 nullopt입니다.
+         */
+        std::optional<FVector> GetPlayerLocation() const;
+
+        /**
          * @brief 뷰포트 또는 패널의 현재 내용을 그립니다.
          * @param[in] Viewport 출력 타깃과 크기를 제공하는 뷰포트입니다.
          */

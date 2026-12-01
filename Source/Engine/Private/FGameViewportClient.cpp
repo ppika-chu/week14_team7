@@ -155,6 +155,30 @@ namespace Engine {
         return mCursorHit;
     }
 
+    std::optional<FVector> Engine::FGameViewportClient::GetPlayerLocation() const {
+        const Engine::UWorld* World{mEngine != nullptr ? mEngine->GetWorld(mWorld) : nullptr};
+
+        if (World == nullptr) {
+            return std::nullopt;
+        }
+
+        // 1) 카메라 매니저가 따라가는 액터(CalcSceneView가 먼저 쓰는 시점과 같은 대상)
+        const Engine::APlayerCameraManager* CameraManager{World->GetPlayerCameraManager()};
+        const Engine::AActor* Player{CameraManager != nullptr ? CameraManager->GetViewTarget() : nullptr};
+
+        // 2) 없으면 활성 카메라를 가진 액터
+        if (Player == nullptr) {
+            const Engine::UCameraComponent* Camera{World->GetActiveCamera()};
+            Player = Camera != nullptr ? Camera->GetOwner() : nullptr;
+        }
+
+        if (Player == nullptr) {
+            return std::nullopt;
+        }
+
+        return Player->GetActorLocation();
+    }
+
     bool Engine::FGameViewportClient::ShouldShowMouseCursor() const {
         const Engine::UWorld* World{mEngine != nullptr ? mEngine->GetWorld(mWorld) : nullptr};
 
