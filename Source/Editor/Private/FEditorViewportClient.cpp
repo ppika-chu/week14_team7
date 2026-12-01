@@ -67,6 +67,35 @@ using namespace Core::Literals;
 
 namespace Editor {
 
+    namespace {
+
+        /**
+         * @brief 광선이 메시나 지형 중 먼저 닿는 표면 위치를 구합니다. 에셋·액터를 끌어다 놓을 자리입니다.
+         * @details UWorld::Raycast는 메시만 검사하므로 지형은 메시 거리(없으면 10km)까지만 따로 검사합니다.
+         *          예: 메시가 8m, 지형이 5m에 있으면 지형 위, 지형이 12m면 메시 위에 놓습니다.
+         * @param[in] World 검사할 월드입니다.
+         * @param[in] Ray 커서 아래 월드 광선입니다.
+         * @param[out] Location 닿은 표면 위치입니다. 닿지 않으면 바꾸지 않습니다.
+         * @return 메시나 지형에 닿으면 true입니다.
+         */
+        bool RaycastPlacementSurface(const Engine::UWorld& World, const FRay& Ray, FVector& Location) {
+            constexpr float LandscapePlacementDistance{10000.0f};
+            Engine::FWorldHit MeshHit{};
+            Engine::FHitResult LandscapeHit{};
+            const bool OnMesh{World.Raycast(Ray, MeshHit)};
+            const bool OnLandscape{World.RaycastLandscape(Ray, OnMesh ? MeshHit.mDistance.GetBase() : LandscapePlacementDistance, LandscapeHit)};
+
+            if (OnLandscape) {
+                Location = LandscapeHit.mLocation;
+            } else if (OnMesh) {
+                Location = MeshHit.mPosition;
+            }
+
+            return OnMesh || OnLandscape;
+        }
+
+    }
+
     /**
      * @brief FEditorViewportClient의 초기 상태와 전달받은 의존성을 구성합니다.
      */
@@ -1318,14 +1347,9 @@ namespace Editor {
             return false;
         }
 
-        Engine::FWorldHit Hit{};
         FVector Location{mViewType == Editor::EEditorViewportType::Perspective ? Ray.mOrigin + Ray.mDirection * (6_m).GetBase() : mOrbitPivot};
-        const bool OnSurface{World->Raycast(Ray, Hit)};
+        const bool OnSurface{RaycastPlacementSurface(*World, Ray, Location)};
         const bool OnGround{!OnSurface && Core::Math::IntersectPlane(Ray, mViewType == Editor::EEditorViewportType::Perspective ? FVector{} : mOrbitPivot, mViewType == Editor::EEditorViewportType::Perspective ? FVector{0.0f, 0.0f, 1.0f} : View.mForward, Location)};
-
-        if (OnSurface) {
-            Location = Hit.mPosition;
-        }
 
         Core::FString Error{};
         Asset::FAssetManager* Assets{Project->GetAssets()};
@@ -1531,11 +1555,8 @@ namespace Editor {
         }
 
         FVector Location{mViewType == Editor::EEditorViewportType::Perspective ? Ray.mOrigin + Ray.mDirection * (6_m).GetBase() : mOrbitPivot};
-        Engine::FWorldHit Hit{};
 
-        if (World->Raycast(Ray, Hit)) {
-            Location = Hit.mPosition;
-        } else {
+        if (!RaycastPlacementSurface(*World, Ray, Location)) {
             Core::Math::IntersectPlane(Ray, mViewType == Editor::EEditorViewportType::Perspective ? FVector{} : mOrbitPivot, mViewType == Editor::EEditorViewportType::Perspective ? FVector{0.0f, 0.0f, 1.0f} : View.mForward, Location);
         }
 
