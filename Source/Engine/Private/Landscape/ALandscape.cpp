@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <map>
 #include <utility>
 
 namespace Engine {
@@ -284,41 +285,87 @@ namespace Engine {
             return;
         }
 
-        Core::TArray<Engine::UActorComponent*> Old{};
-
-        for (const auto& Component : GetComponents()) {
-            if (Component->IsA(Engine::ULandscapeComponent::StaticClass()) || Component->IsA(Engine::ULandscapeHeightfieldCollisionComponent::StaticClass())) {
-                Old.push_back(Component.get());
-            }
-        }
-
-        for (Engine::UActorComponent* Component : Old) {
-            RemoveComponent(Component);
-        }
-
         const Int32 Quads{Engine::ULandscapeComponent::ComponentSizeQuads};
         const FTransform RootTransform{Root->GetTransform()};
 
+        // 새 하이트맵에 필요한 시작 칸인지 검사합니다. 예: 129×129면 (0,0) (64,0) (0,64) (64,64)만 필요합니다.
+        const auto IsNeeded{[this, Quads](Int32 BaseX, Int32 BaseY) {
+            return BaseX >= 0 && BaseY >= 0 && BaseX % Quads == 0 && BaseY % Quads == 0 && BaseX + Quads < mHeightmap->mWidth && BaseY + Quads < mHeightmap->mHeight;
+        }};
+
+        // 기존 컴포넌트를 지우고 새로 만들지 않고, 시작 칸이 같은 것을 다시 씁니다.
+        // 에디터 Details 편집 중에는 월드가 dispatch 중이라 RemoveComponent가 거부되고 AddComponent만 성공하므로,
+        // 지우고 만드는 방식이면 다시 만들 때마다 컴포넌트가 쌓입니다(같은 칸에 렌더·충돌이 여러 겹).
+        std::map<std::pair<Int32, Int32>, Engine::ULandscapeComponent*> Renders{};
+        std::map<std::pair<Int32, Int32>, Engine::ULandscapeHeightfieldCollisionComponent*> Collisions{};
+        Core::TArray<Engine::UActorComponent*> Extras{};
+
+        for (const auto& Component : GetComponents()) {
+            if (auto* Render{CoreUObject::Cast<Engine::ULandscapeComponent>(Component.get())}) {
+                const std::pair Key{Render->GetSectionBaseX(), Render->GetSectionBaseY()};
+
+                // 필요 없는 칸이거나 같은 칸의 두 번째 이후(예전에 쌓인 중복)는 지울 대상입니다.
+                if (!IsNeeded(Key.first, Key.second) || !Renders.emplace(Key, Render).second) {
+                    Extras.push_back(Render);
+                }
+            } else if (auto* Collision{CoreUObject::Cast<Engine::ULandscapeHeightfieldCollisionComponent>(Component.get())}) {
+                const std::pair Key{Collision->GetSectionBaseX(), Collision->GetSectionBaseY()};
+
+                if (!IsNeeded(Key.first, Key.second) || !Collisions.emplace(Key, Collision).second) {
+                    Extras.push_back(Collision);
+                }
+            }
+        }
+
+        // 남는 컴포넌트는 지워 봅니다. Details 편집 중이면 거부되므로 개수만 알립니다. 하이트맵을 다시 키우면 그 칸에서 다시 쓰입니다.
+        Int32 Stale{};
+
+        for (Engine::UActorComponent* Component : Extras) {
+            Stale += RemoveComponent(Component) ? 0 : 1;
+        }
+
+        if (Stale > 0) {
+            Core::ErrorHandler::Report("Landscape", std::format("{} unused landscape components could not be removed while a property edit is in progress. They stay in the scene until the next rebuild outside an edit.", Stale), Core::ErrorHandler::EErrorLevel::Warning);
+        }
+
         for (Int32 BaseY{}; BaseY + Quads < mHeightmap->mHeight; BaseY += Quads) {
             for (Int32 BaseX{}; BaseX + Quads < mHeightmap->mWidth; BaseX += Quads) {
-                auto Component{CoreUObject::NewObject<Engine::ULandscapeComponent>()};
-                Component->SetName(std::format("LandscapeComponent_{}_{}", BaseX / Quads, BaseY / Quads));
-                Component->SetSectionBase(BaseX, BaseY);
-                Component->UpdateFromHeightmap(*mHeightmap);
+                const std::pair Key{BaseX, BaseY};
 
                 // 시작 칸만큼 로컬에서 이동한 뒤 루트 변환을 적용합니다. 스케일 2면 64칸 = 128m 떨어집니다.
                 const FTransform Offset{FVector{static_cast<float>(BaseX), static_cast<float>(BaseY), 0.0f}, FQuat{}, FVector{1.0f, 1.0f, 1.0f}};
-                Component->SetTransform(Offset * RootTransform);
+                const FTransform Transform{Offset * RootTransform};
 
-                AddComponent(std::move(Component));
+                // 렌더 컴포넌트: 같은 칸의 기존 것을 다시 쓰고, 없으면 새로 만듭니다.
+                if (const auto Found{Renders.find(Key)}; Found != Renders.end()) {
+                    Found->second->UpdateFromHeightmap(*mHeightmap);
+                    Found->second->SetTransform(Transform);
+                } else {
+                    auto Component{CoreUObject::NewObject<Engine::ULandscapeComponent>()};
+                    Component->SetName(std::format("LandscapeComponent_{}_{}", BaseX / Quads, BaseY / Quads));
+                    Component->SetSectionBase(BaseX, BaseY);
+                    Component->UpdateFromHeightmap(*mHeightmap);
+                    Component->SetTransform(Transform);
+
+                    AddComponent(std::move(Component));
+                }
 
                 // 언리얼처럼 렌더 컴포넌트 하나에 충돌 컴포넌트 하나를 같은 시작 칸·같은 위치로 짝지웁니다.
-                auto Collision{CoreUObject::NewObject<Engine::ULandscapeHeightfieldCollisionComponent>()};
-                Collision->SetName(std::format("LandscapeCollision_{}_{}", BaseX / Quads, BaseY / Quads));
-                Collision->SetSectionBase(BaseX, BaseY);
-                Collision->SetTransform(Offset * RootTransform);
+                if (const auto Found{Collisions.find(Key)}; Found != Collisions.end()) {
+                    Found->second->SetTransform(Transform);
 
-                AddComponent(std::move(Collision));
+                    // 높이나 위치가 바뀌었을 수 있으므로 하이트필드를 새로 만듭니다(65 × 65라 부담이 작습니다).
+                    if (Found->second->IsPhysicsStateCreated()) {
+                        Found->second->RecreatePhysicsState();
+                    }
+                } else {
+                    auto Collision{CoreUObject::NewObject<Engine::ULandscapeHeightfieldCollisionComponent>()};
+                    Collision->SetName(std::format("LandscapeCollision_{}_{}", BaseX / Quads, BaseY / Quads));
+                    Collision->SetSectionBase(BaseX, BaseY);
+                    Collision->SetTransform(Transform);
+
+                    AddComponent(std::move(Collision));
+                }
             }
         }
     }

@@ -185,7 +185,7 @@ namespace Engine {
         bool IsHeightmapFinal() const;
 
         /**
-         * @brief 기존 ULandscapeComponent를 모두 지우고 하이트맵 크기에 맞게 다시 만듭니다.
+         * @brief 하이트맵 크기에 맞게 렌더·충돌 컴포넌트를 맞춥니다. 같은 시작 칸의 기존 컴포넌트는 다시 쓰고, 없는 칸만 새로 만들고, 남는 것은 지웁니다.
          * @details 컴포넌트 수 = (가로 − 1) / 64 × (세로 − 1) / 64. 예: 129×129 → 2×2 = 4개.
          *          컴포넌트 위치 = 시작 칸만큼 이동 × 루트 변환(언리얼 SetRelativeLocation(SectionBase)).
          *          루트가 없거나 하이트맵이 임시(IsHeightmapFinal false)면 아무것도 하지 않습니다. 씬을 열 때는 저장된 컴포넌트를 그대로 씁니다.
