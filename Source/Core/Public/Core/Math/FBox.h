@@ -75,6 +75,18 @@ public:
     bool Intersects(const FRay& Ray, float MaximumDistance) const;
 
     /**
+     * @brief 광선이 최대 거리 이내에서 상자와 교차하면 상자에 들어가고 나가는 광선 위치도 구합니다.
+     * @details 위치는 Ray.mOrigin + Ray.mDirection * t의 t입니다. 방향이 정규화되지 않았으면 t도 그 길이 단위입니다.
+     *          시작점이 상자 안이면 Entry는 0입니다.
+     * @param[in] Ray 교차를 검사할 광선입니다.
+     * @param[in] MaximumDistance 허용할 최대 t입니다.
+     * @param[out] Entry 상자에 들어가는 t입니다. 교차하지 않으면 바꾸지 않습니다.
+     * @param[out] Exit 상자에서 나가는 t이며 MaximumDistance를 넘지 않습니다. 교차하지 않으면 바꾸지 않습니다.
+     * @return 교차하면 true입니다.
+     */
+    bool Intersects(const FRay& Ray, float MaximumDistance, float& Entry, float& Exit) const;
+
+    /**
      * @brief 경계 상자의 모서리를 변환한 뒤 새 축 정렬 경계 상자를 계산합니다.
      * @param[in] Matrix 적용할 변환 행렬입니다.
      * @return 연산을 적용한 새 값입니다.
