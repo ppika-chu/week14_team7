@@ -19,6 +19,9 @@
 #include "Engine/Tick/FTickTaskManager.h"
 #include "Engine/FWindField.h"
 
+#include "Core/Math/FRay.h"
+
+#include <optional>
 #include <utility>
 
 #include "UWorld.generated.h"
@@ -225,6 +228,22 @@ namespace Engine {
          * @return 커서를 보여야 하면 true입니다.
          */
         bool ShouldShowMouseCursor() const;
+
+        /**
+         * @brief 게임 뷰포트가 매 프레임 넘겨주는 커서 아래 월드 광선을 저장합니다.
+         * @details 언리얼은 PlayerController가 뷰포트에서 직접 얻지만 Macaw에는 PlayerController가 없어 월드가 들고 있습니다.
+         * @param[in] Ray 커서가 보이면 커서 아래 광선, 숨겨졌거나 뷰포트 밖이면 nullopt입니다.
+         */
+        void SetCursorRay(const std::optional<FRay>& Ray);
+
+        /**
+         * @brief 커서 아래 광선이 처음 닿는 지형 지점을 찾습니다(언리얼 APlayerController::GetHitResultUnderCursor).
+         * @details 언리얼과 달리 지형만 검사합니다(RaycastLandscape). 예: 커서가 언덕을 가리키면 그 표면 위치와 노멀입니다.
+         * @param[in] MaxDistance 검사할 최대 거리(m)입니다.
+         * @param[out] OutHit 닿으면 위치·노멀·거리를 채웁니다.
+         * @return 커서가 보이고 지형에 닿으면 true입니다.
+         */
+        bool GetHitResultUnderCursor(float MaxDistance, Engine::FHitResult& OutHit) const;
 
         /**
          * @brief 월드 소속을 검증하여 입력 대상 액터를 선택하거나 해제합니다.
@@ -585,6 +604,11 @@ namespace Engine {
          * @brief 게임 뷰포트에서 커서를 보일지입니다. 게임 스크립트가 정합니다.
          */
         bool mShowMouseCursor{};
+
+        /**
+         * @brief 게임 뷰포트가 이번 프레임에 넘겨준 커서 아래 월드 광선입니다.
+         */
+        std::optional<FRay> mCursorRay{};
 
         /**
          * @brief 실행 중에만 영속 레벨에 존재하는 카메라 관리자 액터의 핸들입니다.

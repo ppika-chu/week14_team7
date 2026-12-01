@@ -961,6 +961,14 @@ namespace Engine {
         return mShowMouseCursor;
     }
 
+    void Engine::UWorld::SetCursorRay(const std::optional<FRay>& Ray) {
+        mCursorRay = Ray;
+    }
+
+    bool Engine::UWorld::GetHitResultUnderCursor(float MaxDistance, Engine::FHitResult& OutHit) const {
+        return mCursorRay.has_value() && RaycastLandscape(*mCursorRay, MaxDistance, OutHit);
+    }
+
     /**
      * @brief 월드 소속을 검증하여 입력 대상 액터를 선택하거나 해제합니다.
      */

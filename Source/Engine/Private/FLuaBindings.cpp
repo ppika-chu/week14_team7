@@ -664,6 +664,17 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         }
         return sol::nullopt;
     };
+    // 커서 아래 지형(언리얼 GetHitResultUnderCursor). 커서가 숨겨졌거나 지형에 안 닿으면 nil입니다.
+    // 예: local Hit = World.GetHitResultUnderCursor(); if Hit then print(Hit.Location.z, Hit.Normal.z) end
+    World["GetHitResultUnderCursor"] = [this](sol::optional<float> MaxDistance) -> sol::optional<Engine::FHitResult> {
+        Engine::FHitResult Hit{};
+
+        if (!mWorld.GetHitResultUnderCursor(MaxDistance.value_or(10000.0f), Hit)) {
+            return sol::nullopt;
+        }
+
+        return Hit;
+    };
     World["Raycast"] = [this](const FVector& Origin, const FVector& Direction, const sol::optional<FActorRef>& Ignored) {
         return mWorld.Raycast(Origin, Direction, Ignored ? &Ignored->Resolve() : nullptr);
     };

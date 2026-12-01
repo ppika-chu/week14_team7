@@ -251,6 +251,12 @@ namespace Engine {
             return;
         }
 
+        // 커서 아래 광선을 매 프레임 월드에 넘깁니다. 스크립트가 World.GetHitResultUnderCursor로 읽습니다.
+        // 캡처 중(커서 없음)이거나 역투영에 실패하면 비웁니다.
+        FRay Ray{};
+        const bool HasRay{Cursor && DeprojectCursor(*Cursor, Ray)};
+        World->SetCursorRay(HasRay ? std::optional<FRay>{Ray} : std::nullopt);
+
         World->Input(Input, DeltaTime);
 
         // 커서가 보이는 상태의 왼쪽 클릭만 월드 레이로 바꿉니다. 캡처 중에는 Cursor가 없습니다.
@@ -259,11 +265,10 @@ namespace Engine {
         }
 
         // 클릭 한 번에 한 번만 검사합니다. 빗나가면 이전 지점과 길을 지웁니다.
-        FRay Ray{};
         Engine::FHitResult Hit{};
         mCursorPath.reset();
 
-        if (!DeprojectCursor(*Cursor, Ray) || !World->RaycastLandscape(Ray, CursorTraceDistance, Hit)) {
+        if (!HasRay || !World->RaycastLandscape(Ray, CursorTraceDistance, Hit)) {
             mCursorHit.reset();
             MACAW_LOG(LogGameViewport, Log, "Cursor ({:.0f}, {:.0f}) hit no landscape", Cursor->mPosition.x, Cursor->mPosition.y);
 
