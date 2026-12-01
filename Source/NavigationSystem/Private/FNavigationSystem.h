@@ -10,6 +10,9 @@
 #include "Core/Types.h"
 #include "recastnavigation/Recast.h"
 #include "NavMeshBuild.h"
+#include "Engine/DrawDebugHelpers.h"
+#include "Engine/AI/Navigation/NavCoordinates.h"
+#include "recastnavigation/DetourNavMeshQuery.h"
 
 
 namespace NavigationSystem {
@@ -22,8 +25,11 @@ namespace NavigationSystem {
         Engine::FPathFindingResult FindPathSync(const Engine::FNavAgentProperties& Agent,
             const Engine::FPathFindingQuery& Query) override;
 
+        void DrawDebugNavigation(Engine::UWorld& World) override;
+        void BuildNavigation() override;
     private:
         bool BuildNavMesh(const Engine::FNavAgentProperties& Agent);
+        void InvalidatePaths();
 
     private:
         Engine::UWorld* mWorld{};
@@ -37,5 +43,7 @@ namespace NavigationSystem {
         rcPolyMesh* mPolyMesh = nullptr;
         rcPolyMeshDetail* mPolyDetail = nullptr;
         dtNavMesh* mNavMesh = nullptr;
+
+        dtNavMeshQuery* mNavQuery = nullptr;
     };
 }

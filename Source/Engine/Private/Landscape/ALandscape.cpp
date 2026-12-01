@@ -113,6 +113,11 @@ namespace Engine {
             return false;
         }
 
+        // PIE 복제는 이 값도 복사하는데, 그때는 루트 컴포넌트가 아직 없습니다. 스케일 Z는 루트 변환으로 따로 복사되므로 성공으로 둡니다.
+        if (GetRootComponent() == nullptr) {
+            return true;
+        }
+
         FTransform Transform{GetActorTransform()};
         Transform.mScale.z = HeightRange / Engine::FHeightmapData::LocalHeightSpan;
 
