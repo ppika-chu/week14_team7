@@ -431,6 +431,17 @@ namespace Engine {
         Engine::FWorldHit Raycast(const FVector& Origin, const FVector& Direction, const Engine::AActor* Ignored) const;
 
         /**
+         * @brief 월드의 모든 지형(ALandscape) 중 광선이 가장 가깝게 닿는 점을 찾습니다(언리얼 지형 대상 LineTraceSingle).
+         * @details 지형마다 ALandscape::Raycast를 부르고 월드 거리가 가장 짧은 결과를 고릅니다.
+         *          지형은 메시 피킹(Raycast)에 걸리지 않으므로 커서 아래 지형 찾기에 이 함수를 씁니다.
+         * @param[in] Ray 월드 광선입니다. 방향은 정규화하지 않아도 됩니다.
+         * @param[in] MaxDistance 검사할 최대 거리(m)입니다.
+         * @param[out] OutHit 닿으면 가장 가까운 결과를 채웁니다. 닿지 않으면 바꾸지 않습니다.
+         * @return 지형에 닿으면 true입니다.
+         */
+        bool RaycastLandscape(const FRay& Ray, float MaxDistance, Engine::FHitResult& OutHit) const;
+
+        /**
          * @brief 이름으로 살아 있는 액터를 찾습니다.
          * @param[in] Name 아웃라이너에 보이는 액터 이름입니다.
          * @return 찾은 액터의 비소유 주소이며, 없으면 nullptr입니다.

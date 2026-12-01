@@ -29,6 +29,7 @@
 #include "Engine/AStaticMeshActor.h"
 #include "Engine/ULevel.h"
 #include "Engine/FWorldHit.h"
+#include "Engine/Landscape/ALandscape.h"
 #include "CoreUObject/TObjectRef.h"
 #include "Core/Math/FMatrix.h"
 #include "Core/Math/FRay.h"
@@ -624,6 +625,35 @@ namespace Engine {
         Raycast(FRay{Origin, Direction}, Hit, Ignored);
 
         return Hit;
+    }
+
+    /**
+     * @details 각 지형의 결과는 같은 광선·같은 MaxDistance 기준이라 mDistance를 그대로 비교합니다.
+     *          예: 지형 A에 30m, 지형 B에 12m에서 닿으면 B를 돌려줍니다.
+     */
+    bool Engine::UWorld::RaycastLandscape(const FRay& Ray, float MaxDistance, Engine::FHitResult& OutHit) const {
+        if (mPersistentLevel == nullptr) {
+            return false;
+        }
+
+        bool Found{};
+
+        for (const auto& Actor : mPersistentLevel->GetActors()) {
+            const auto* Landscape{CoreUObject::Cast<Engine::ALandscape>(Actor.get())};
+            Engine::FHitResult Hit{};
+
+            if (Landscape == nullptr || Landscape->IsPendingDestroy() || !Landscape->Raycast(Ray, MaxDistance, Hit)) {
+                continue;
+            }
+
+            // 먼저 찾은 지형보다 가까울 때만 바꿉니다.
+            if (!Found || Hit.mDistance < OutHit.mDistance) {
+                OutHit = Hit;
+                Found = true;
+            }
+        }
+
+        return Found;
     }
 
     /**
