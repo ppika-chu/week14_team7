@@ -12,6 +12,7 @@
 #include "NavMeshBuild.h"
 #include "Engine/DrawDebugHelpers.h"
 #include "Engine/AI/Navigation/NavCoordinates.h"
+#include "recastnavigation/DetourNavMeshQuery.h"
 
 
 namespace NavigationSystem {
@@ -40,5 +41,7 @@ namespace NavigationSystem {
         rcPolyMesh* mPolyMesh = nullptr;
         rcPolyMeshDetail* mPolyDetail = nullptr;
         dtNavMesh* mNavMesh = nullptr;
+
+        dtNavMeshQuery* mNavQuery = nullptr;
     };
 }

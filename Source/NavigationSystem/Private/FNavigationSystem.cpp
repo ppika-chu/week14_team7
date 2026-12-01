@@ -1,6 +1,12 @@
 #include "FNavigationSystem.h"
 #include <memory>
 #include "Engine/AI/Navigation/NavGeometry.h"
+#include "Core/Literals/UnitLiterals.h"
+#include "CoreUObject/Reflection/Cast.h"
+#include "Engine/UWorld.h"
+#include "Engine/ULevel.h"
+#include "Engine/APawn.h"
+#include "Engine/ASkeletalMeshActor.h"
 
 /**
  * @file ClothingMeshUtils.cpp
@@ -43,6 +49,9 @@ void NavigationSystem::FNavigationSystem::CleanUp()
 
 	dtFreeNavMesh(mNavMesh);
 	mNavMesh = nullptr;
+
+	dtFreeNavMeshQuery(mNavQuery);
+	mNavQuery = nullptr;
 }
 
 Engine::FPathFindingResult NavigationSystem::FNavigationSystem::FindPathSync
@@ -57,11 +66,70 @@ Engine::FPathFindingResult NavigationSystem::FNavigationSystem::FindPathSync
 	}
 
 	// 출발점, 목표점, 내몸크기 입력해서 지나갈 점들의 목록 및 성공여부 출력
+	dtQueryFilter Filter{};
+	const float HalfExtents[3]{ Agent.mAgentRadius * 2.0f, Agent.mAgentHeight * 2.0f, Agent.mAgentRadius * 2.0f };
+
+	// 좌표(Z-Up)를 Detour 좌표계(Y-Up)로 변환
+	const FVector StartYUp{ Engine::ToYUp(Query.mStart) };
+	const FVector EndYUp{ Engine::ToYUp(Query.mEnd) };
+
+	// 어느 다각형 위인지 찾기 (월드 좌표를 다각형으로 변환)
+	dtPolyRef StartRef{};
+	dtPolyRef EndRef{};
+	float StartPos[3]{};
+	float EndPos[3]{};
+
+	mNavQuery->findNearestPoly(&StartYUp.x, HalfExtents, &Filter, &StartRef, StartPos);
+	mNavQuery->findNearestPoly(&EndYUp.x, HalfExtents, &Filter, &EndRef, EndPos);
+
+	if (StartRef == 0 || EndRef == 0) {
+		Engine::FPathFindingResult Failed{};
+		Failed.mResult = Engine::ENavigationQueryResult::Fail;
+
+		return Failed;
+	}
+
+	// A* 으로 다각형 통로 찾기
+	dtPolyRef PathPolys[256]{};
+	int PathCount{};
+
+	mNavQuery->findPath(StartRef, EndRef, StartPos, EndPos, &Filter, PathPolys, &PathCount, 256);
+
+	if (PathCount == 0) {
+		Engine::FPathFindingResult Failed{};
+		Failed.mResult = Engine::ENavigationQueryResult::Fail;
+
+		return Failed;
+	}
+
+
+
+	// 다각형 통로를 Funnel 로 펴기 
+	float StraightPath[256 * 3]{};
+	int StraightCount{};
+
+	mNavQuery->findStraightPath(StartPos, EndPos, PathPolys, PathCount,
+		StraightPath, nullptr, nullptr, &StraightCount, 256);
+
+	if (StraightCount < 2) {
+		Engine::FPathFindingResult Failed{};
+		Failed.mResult = Engine::ENavigationQueryResult::Fail;
+
+		return Failed;
+	}
+
+
+	// 좌표 되돌리기(Detour(Y-up) -> 엔진(Z-up))
 	Engine::FNavPathSharedPtr Path{ std::make_shared<Engine::FNavigationPath>() };
-	Path->mPathPoints.push_back(Query.mStart);
-	Path->mPathPoints.push_back(Query.mEnd);
+
+	for (int i = 0; i < StraightCount; ++i) {
+		const float* P = &StraightPath[i * 3];
+
+		Path->mPathPoints.push_back(Engine::FromYUp({ P[0], P[1], P[2] }));
+	}
+
 	mIssuedPaths.push_back(Path);
-	
+
 	Engine::FPathFindingResult Result{};
 	Result.mPath = Path;
 	Result.mResult = Engine::ENavigationQueryResult::Success;
@@ -71,6 +139,8 @@ Engine::FPathFindingResult NavigationSystem::FNavigationSystem::FindPathSync
 
 void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& World) 
 {
+	using namespace Core::Literals;
+
 	if (!mNavMeshBuilt) {
 		BuildNavMesh(Engine::FNavAgentProperties{});
 	}
@@ -121,6 +191,29 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 
 	if (Vertices.empty()) return;
 	Engine::DrawDebugMesh(World, Vertices, Indices, { 0.0f, 0.8f, 0.3f }, true, 0.35f);
+
+	FVector A{};
+	
+	for (const auto& Actor : World.GetPersistentLevel()->GetActors()) {
+		if (CoreUObject::Cast<Engine::ASkeletalMeshActor>(Actor.get()) != nullptr) {
+			A = Actor->GetActorLocation();
+			break;
+		}
+	}
+
+	FVector B{ A.x + 5.0f, A.y + 5.0f, A.z };
+
+	const Engine::FPathFindingResult Result = FindPathSync(Engine::FNavAgentProperties{}, { A, B });
+	if (Result.IsSuccessful() && Result.mPath != nullptr) {
+		const Core::TArray<FVector>& Points{ Result.mPath->mPathPoints };
+
+		for (Index_t i = 0; i + 1 < Points.size(); ++i) {
+			Engine::DrawDebugLine(World, Points[i] + FVector{ 0.0f, 0.0f, 0.3f }, Points[i + 1] + FVector{ 0.0f, 0.0f, 0.3f }, { 1.0f, 0.2f, 0.1f }, true, 3.0f);
+		}
+
+		Engine::DrawDebugSphere(World, Points.front() + FVector{ 0.0f, 0.0f, 0.3f }, 0.3_m, { 1.0f, 0.8f, 0.1f }, true, 2.0f);
+		Engine::DrawDebugSphere(World, Points.back() + FVector{ 0.0f, 0.0f, 0.3f }, 0.3_m, { 1.0f, 0.2f, 0.1f }, true, 2.0f);
+	}
 }
 
 bool NavigationSystem::FNavigationSystem::BuildNavMesh(const Engine::FNavAgentProperties& Agent)
@@ -143,6 +236,10 @@ bool NavigationSystem::FNavigationSystem::BuildNavMesh(const Engine::FNavAgentPr
 	mNavMesh = dtAllocNavMesh();
 	if (mNavMesh == nullptr) return false;
 
+	dtFreeNavMeshQuery(mNavQuery);
+	mNavQuery = dtAllocNavMeshQuery();
+	if (mNavQuery == nullptr) return false;
+	
 	Core::TArray<float> Verts{};
 	Core::TArray<Int32> Tris{};
 	rcConfig Config{};
@@ -152,6 +249,7 @@ bool NavigationSystem::FNavigationSystem::BuildNavMesh(const Engine::FNavAgentPr
 	if (!BuildCompactHeightfield(Config, Verts, Tris, *mCompact)) return false;	// 삼각형을 복셀 규격으로 굽기
 	if (!BuildPolyMesh(Config, *mCompact, *mPolyMesh, *mPolyDetail)) return false;	// 복셀을 볼록다각형으로 쪼개기
 	if (!BuildDetourNavMesh(Config, *mPolyMesh, *mPolyDetail, *mNavMesh)) return false;	// Recast -> Detour 형식으로 옮기기
+	if (dtStatusFailed(mNavQuery->init(mNavMesh, 2048))) return false;
 
 	mNavMeshBuilt = true;
 	return true;
