@@ -501,7 +501,11 @@ namespace Engine {
 
         OutHit.mBlockingHit = true;
         OutHit.mStartPenetrating = SweepHit.mStartPenetrating;
-        OutHit.mTime = SweepHit.mDistance / Length;
+        // 언리얼 PullBackHit: 충돌 시각에서 이동 길이의 10%(0.1 ~ 1 cm로 자름)와 0.1%를 더 되돌린 시각을 mTime으로 쓰고, 그 시각까지만 옮깁니다.
+        // mTime과 실제 위치가 같아야 남은 비율(1 − mTime)로 미끄러질 때 물러난 거리까지 되찾습니다. 예: 이동 2.3 cm → 약 0.23 cm 되돌림.
+        const float LengthMeters{Length.GetBase()};
+        const float TimeBack{std::clamp(0.1f, 0.001f / LengthMeters, 0.01f / LengthMeters) + 0.001f};
+        OutHit.mTime = std::clamp(SweepHit.mDistance / Length - TimeBack, 0.0f, 1.0f);
         OutHit.mDistance = SweepHit.mDistance;
         OutHit.mLocation = OutHit.mTraceStart + Delta * OutHit.mTime;
         OutHit.mImpactPoint = SweepHit.mImpactPoint;
@@ -515,10 +519,8 @@ namespace Engine {
             return false;
         }
 
-        // 막은 표면에 붙어 다음 이동이 시작부터 겹치지 않도록 1 cm 물러난 위치까지만 옮깁니다.
-        const Core::FLength MoveDistance{std::max(0_m, SweepHit.mDistance - PullBackDistance)};
-
-        if (!ApplyTransform(Adjustment + Delta * (MoveDistance / Length))) {
+        // 막은 표면에 붙어 다음 이동이 시작부터 겹치지 않도록 되돌린 시각(mTime)까지만 옮깁니다.
+        if (!ApplyTransform(Adjustment + Delta * OutHit.mTime)) {
             return false;
         }
 
