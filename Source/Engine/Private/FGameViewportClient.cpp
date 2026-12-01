@@ -7,6 +7,7 @@
 #include "Engine/FGameViewportClient.h"
 #include "Engine/Engine.h"
 #include "Engine/UWorld.h"
+#include "Engine/AI/Navigation/UNavigationSystemBase.h"
 #include "Engine/Component/UCameraComponent.h"
 #include "Engine/APlayerCameraManager.h"
 #include "Engine/FSceneViewport.h"
@@ -31,6 +32,16 @@ namespace Engine {
 
         /** @brief 커서 피킹 레이의 최대 거리(m)입니다. 화면에 보이는 먼 지형까지 닿도록 넉넉히 잡습니다. */
         constexpr float CursorTraceDistance{10000.0f};
+
+        /** @brief 로그에 쓸 길 찾기 결과 이름입니다. */
+        const char* ToString(Engine::ENavigationQueryResult Result) {
+            switch (Result) {
+                case Engine::ENavigationQueryResult::Success: return "Success";
+                case Engine::ENavigationQueryResult::Fail: return "Fail";
+                case Engine::ENavigationQueryResult::Error: return "Error";
+                default: return "Invalid";
+            }
+        }
 
         /**
          * @brief 클릭한 지형 지점에 면을 따라 눕힌 고리를 그립니다(언리얼 Top Down 템플릿의 클릭 커서 표시).
@@ -76,8 +87,9 @@ namespace Engine {
         }
 
         mWorld = World;
-        // 이전 월드의 클릭 지점이 새 월드에 남지 않게 비웁니다.
+        // 이전 월드의 클릭 지점과 길이 새 월드에 남지 않게 비웁니다.
         mCursorHit.reset();
+        mCursorPath.reset();
 
         return true;
     }
@@ -134,9 +146,10 @@ namespace Engine {
             return;
         }
 
-        // 클릭 한 번에 한 번만 검사합니다. 빗나가면 이전 지점을 지웁니다.
+        // 클릭 한 번에 한 번만 검사합니다. 빗나가면 이전 지점과 길을 지웁니다.
         FRay Ray{};
         Engine::FHitResult Hit{};
+        mCursorPath.reset();
 
         if (!DeprojectCursor(*Cursor, Ray) || !World->RaycastLandscape(Ray, CursorTraceDistance, Hit)) {
             mCursorHit.reset();
@@ -149,10 +162,31 @@ namespace Engine {
         MACAW_LOG(LogGameViewport, Log, "Cursor ({:.0f}, {:.0f}) -> landscape ({:.2f}, {:.2f}, {:.2f}) normal ({:.3f}, {:.3f}, {:.3f})",
                   Cursor->mPosition.x, Cursor->mPosition.y,
                   Hit.mLocation.x, Hit.mLocation.y, Hit.mLocation.z, Hit.mNormal.x, Hit.mNormal.y, Hit.mNormal.z);
+
+        // 플레이어에서 클릭 지점까지 길을 찾습니다(언리얼 SimpleMoveToLocation → FindPathSync). 따라 걷기는 B3가 맡습니다.
+        Engine::UNavigationSystemBase* Navigation{World->GetNavigationSystem()};
+        const std::optional<FVector> Start{GetPlayerLocation()};
+
+        if (Navigation == nullptr || !Start) {
+            MACAW_LOG(LogGameViewport, Warning, "Cannot find a path: {}", Navigation == nullptr ? "no navigation system" : "no player");
+
+            return;
+        }
+
+        // 에이전트 크기는 아직 기본값(반경 0.4m, 키 1.8m)입니다. 폰의 이동 컴포넌트 값은 B3에서 연결합니다.
+        mCursorPath = Navigation->FindPathSync(Engine::FNavAgentProperties{}, Engine::FPathFindingQuery{*Start, Hit.mLocation});
+
+        const Index_t PointCount{mCursorPath->mPath != nullptr ? mCursorPath->mPath->mPathPoints.size() : 0};
+        MACAW_LOG(LogGameViewport, Log, "Path ({:.2f}, {:.2f}, {:.2f}) -> ({:.2f}, {:.2f}, {:.2f}): {}, {} points",
+                  Start->x, Start->y, Start->z, Hit.mLocation.x, Hit.mLocation.y, Hit.mLocation.z, ToString(mCursorPath->mResult), PointCount);
     }
 
     const std::optional<Engine::FHitResult>& Engine::FGameViewportClient::GetCursorHit() const {
         return mCursorHit;
+    }
+
+    const std::optional<Engine::FPathFindingResult>& Engine::FGameViewportClient::GetCursorPath() const {
+        return mCursorPath;
     }
 
     std::optional<FVector> Engine::FGameViewportClient::GetPlayerLocation() const {

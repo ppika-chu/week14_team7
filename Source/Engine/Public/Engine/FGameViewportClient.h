@@ -11,6 +11,7 @@
 #include "Engine/FWorldHandle.h"
 #include "Engine/FSceneView.h"
 #include "Engine/Collision/FHitResult.h"
+#include "Engine/AI/Navigation/NavigationTypes.h"
 
 #include <optional>
 
@@ -124,6 +125,13 @@ namespace Engine {
         std::optional<FVector> GetPlayerLocation() const;
 
         /**
+         * @brief 마지막 클릭 지점까지 찾은 길을 반환합니다(언리얼 SimpleMoveToLocation이 FindPathSync로 얻는 결과).
+         * @details 따라 걷기(B3 UPathFollowingComponent)가 이 결과를 읽습니다. mResult로 성공·실패·시스템 오류를 구분합니다.
+         * @return 클릭이 지형에 닿고 내비 시스템과 플레이어가 있었으면 질의 결과, 아니면 nullopt입니다.
+         */
+        const std::optional<Engine::FPathFindingResult>& GetCursorPath() const;
+
+        /**
          * @brief 뷰포트 또는 패널의 현재 내용을 그립니다.
          * @param[in] Viewport 출력 타깃과 크기를 제공하는 뷰포트입니다.
          */
@@ -144,6 +152,11 @@ namespace Engine {
          * @brief 마지막 왼쪽 클릭이 닿은 지형 지점입니다. 클릭할 때만 바뀌고, 월드가 바뀌면 비웁니다.
          */
         std::optional<Engine::FHitResult> mCursorHit{};
+
+        /**
+         * @brief 마지막 클릭 지점까지 찾은 길입니다. mCursorHit와 함께 바뀌고, 월드가 바뀌면 비웁니다.
+         */
+        std::optional<Engine::FPathFindingResult> mCursorPath{};
         bool mShowDepthOfField{true};
         float mPhysicsBodyLineThickness{};
 
