@@ -8,6 +8,7 @@
 
 #include "Engine/Component/UActorComponent.h"
 #include "Engine/AI/Navigation/NavigationTypes.h"
+#include "Engine/AI/Navigation/FNavAgentProperties.h"
 #include "UPathFollowingComponent.generated.h"
 
 namespace Engine {
@@ -27,7 +28,7 @@ namespace Engine {
         None,    ///< 아직 끝난 이동이 없습니다.
         Success, ///< 마지막 코너에 도착했습니다.
         Aborted, ///< 새 요청이나 직접 입력으로 중단했습니다.
-        Blocked, ///< 1초 동안 5cm도 못 움직여 막힌 것으로 보고 멈췄습니다.
+        Blocked, ///< 1초 동안 5cm도 못 움직였고, 한 번 다시 찾은 길로도 막혀 멈췄습니다.
         Invalid  ///< 경로가 비었거나 내비메시 재빌드로 무효가 되었습니다.
     };
 
@@ -62,9 +63,10 @@ namespace Engine {
         /**
          * @brief 새 경로를 따라가기 시작합니다. 진행 중이던 이동은 Aborted로 끝냅니다(언리얼 RequestMove).
          * @param[in] Path FindPathSync가 돌려준 경로입니다. 점이 2개 이상이어야 합니다.
+         * @param[in] Agent 이 경로를 찾을 때 쓴 에이전트 크기입니다. 막혀서 다시 길을 찾을 때 같은 크기로 찾습니다.
          * @return 따라갈 수 있는 경로면 true, 비었거나 무효면 false이며 그때는 아무것도 바꾸지 않습니다.
          */
-        bool RequestMove(const Engine::FNavPathSharedPtr& Path);
+        bool RequestMove(const Engine::FNavPathSharedPtr& Path, const Engine::FNavAgentProperties& Agent = {});
 
         /**
          * @brief 진행 중인 이동을 멈추고 결과를 Aborted로 남깁니다. 이동 중이 아니면 아무것도 하지 않습니다.
@@ -129,6 +131,13 @@ namespace Engine {
 
     private:
         /**
+         * @brief 막혔을 때 지금 위치에서 같은 목적지까지 길을 한 번 다시 찾아 갈아탑니다.
+         * @param[in] Location 지금 액터 위치입니다.
+         * @return 새 경로로 바꿨으면 true, 이미 한 번 다시 찾았거나 길이 없으면 false입니다.
+         */
+        bool TryRepath(const FVector& Location);
+
+        /**
          * @brief 이동을 끝내고 결과를 남깁니다.
          * @param[in] Result 끝난 이유입니다.
          */
@@ -181,6 +190,16 @@ namespace Engine {
          * @brief 막힘 검사 구간이 시작된 뒤 흐른 시간(초)입니다. 음수이면 아직 시작 위치를 잡지 않았습니다.
          */
         float mBlockCheckElapsed{-1.0f};
+
+        /**
+         * @brief 경로를 찾을 때 쓴 에이전트 크기입니다. 다시 찾을 때 그대로 씁니다.
+         */
+        Engine::FNavAgentProperties mAgent{};
+
+        /**
+         * @brief 이번 요청에서 막혀 이미 한 번 다시 찾았는지입니다. 두 번째 막힘은 Blocked로 끝냅니다.
+         */
+        bool bRepathed{};
     };
 
 }

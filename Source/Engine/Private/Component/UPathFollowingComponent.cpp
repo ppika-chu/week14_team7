@@ -7,6 +7,7 @@
 #include "Engine/Component/UPathFollowingComponent.h"
 #include "Engine/AActor.h"
 #include "Engine/UWorld.h"
+#include "Engine/AI/Navigation/UNavigationSystemBase.h"
 
 #include <cmath>
 
@@ -81,7 +82,10 @@ namespace Engine {
 
             if (mBlockCheckElapsed >= BlockCheckInterval) {
                 if (Planar(Location - mBlockCheckLocation).Length() < BlockCheckDistance) {
-                    Finish(Engine::EPathFollowingResult::Blocked);
+                    // 처음 막히면 지금 위치에서 한 번 다시 찾아 봅니다. 다시 막히거나 길이 없으면 멈춥니다.
+                    if (!TryRepath(Location)) {
+                        Finish(Engine::EPathFollowingResult::Blocked);
+                    }
 
                     return;
                 }
@@ -94,7 +98,7 @@ namespace Engine {
         mMoveVelocity = ToCorner.Normalized() * mMaxSpeed;
     }
 
-    bool Engine::UPathFollowingComponent::RequestMove(const Engine::FNavPathSharedPtr& Path) {
+    bool Engine::UPathFollowingComponent::RequestMove(const Engine::FNavPathSharedPtr& Path, const Engine::FNavAgentProperties& Agent) {
         if (Path == nullptr || !Path->IsValid()) {
             return false;
         }
@@ -107,7 +111,36 @@ namespace Engine {
         mPath = Path;
         mNextPathIndex = 1;
         mStatus = Engine::EPathFollowingStatus::Moving;
+        mAgent = Agent;
+        bRepathed = false;
         // 새 경로마다 막힘 검사를 처음부터 합니다. 시작 위치는 첫 Tick에서 잡습니다.
+        mBlockCheckElapsed = -1.0f;
+
+        return true;
+    }
+
+    /**
+     * @details 목적지는 지금 경로의 끝 점입니다. 출발이 바뀌면 Detour가 다른 코너를 고를 수 있어 걸린 모서리를 돌아갈 수 있습니다.
+     *          예: 기둥 모서리에 걸렸으면 지금 위치 기준으로 다시 찾은 길은 그 모서리를 피해 갑니다.
+     */
+    bool Engine::UPathFollowingComponent::TryRepath(const FVector& Location) {
+        Engine::UWorld* World{GetWorld()};
+        Engine::UNavigationSystemBase* Navigation{World != nullptr ? World->GetNavigationSystem() : nullptr};
+
+        if (bRepathed || Navigation == nullptr || mPath == nullptr || mPath->mPathPoints.empty()) {
+            return false;
+        }
+
+        const FVector Goal{mPath->mPathPoints.back()};
+        const Engine::FPathFindingResult Result{Navigation->FindPathSync(mAgent, Engine::FPathFindingQuery{Location, Goal})};
+
+        if (Result.mResult != Engine::ENavigationQueryResult::Success || Result.mPath == nullptr || !Result.mPath->IsValid() || Result.mPath->mPathPoints.size() < 2) {
+            return false;
+        }
+
+        mPath = Result.mPath;
+        mNextPathIndex = 1;
+        bRepathed = true;
         mBlockCheckElapsed = -1.0f;
 
         return true;

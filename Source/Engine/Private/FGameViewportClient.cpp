@@ -286,7 +286,8 @@ namespace Engine {
         }
 
         const FVector Start{Player->GetActorLocation()};
-        mCursorPath = Navigation->FindPathSync(MakeAgentProperties(*Player), Engine::FPathFindingQuery{Start, Hit.mLocation});
+        const Engine::FNavAgentProperties Agent{MakeAgentProperties(*Player)};
+        mCursorPath = Navigation->FindPathSync(Agent, Engine::FPathFindingQuery{Start, Hit.mLocation});
 
         const Index_t PointCount{mCursorPath->mPath != nullptr ? mCursorPath->mPath->mPathPoints.size() : 0};
         MACAW_LOG(LogGameViewport, Log, "Path ({:.2f}, {:.2f}, {:.2f}) -> ({:.2f}, {:.2f}, {:.2f}): {}, {} points",
@@ -302,7 +303,7 @@ namespace Engine {
         }
 
         // 길을 못 찾았으면 이전 목적지로 계속 가지 않도록 멈춥니다(새 클릭이 이전 이동을 취소).
-        if (mCursorPath->mResult != Engine::ENavigationQueryResult::Success || !PathFollowing->RequestMove(mCursorPath->mPath)) {
+        if (mCursorPath->mResult != Engine::ENavigationQueryResult::Success || !PathFollowing->RequestMove(mCursorPath->mPath, Agent)) {
             PathFollowing->AbortMove();
         }
     }
