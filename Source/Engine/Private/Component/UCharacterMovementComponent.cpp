@@ -425,6 +425,33 @@ namespace Engine {
         return true;
     }
 
+    bool UCharacterMovementComponent::DoJump() {
+        if (mMovementMode != Engine::EMovementMode::Walking) {
+            return false;
+        }
+
+        FVector Velocity{GetVelocity()};
+        Velocity.z = std::max(Velocity.z, mJumpZVelocity);
+        SetVelocity(Velocity);
+        SetMovementMode(Engine::EMovementMode::Falling);
+
+        return true;
+    }
+
+    float UCharacterMovementComponent::GetMaxWalkSpeed() const {
+        return mMaxWalkSpeed;
+    }
+
+    bool UCharacterMovementComponent::SetMaxWalkSpeed(float Speed) {
+        if (!std::isfinite(Speed) || Speed < 0.0f) {
+            return false;
+        }
+
+        mMaxWalkSpeed = Speed;
+
+        return true;
+    }
+
     Engine::EMovementMode UCharacterMovementComponent::GetMovementMode() const {
         return mMovementMode;
     }

@@ -8,9 +8,11 @@
 #include "CoreUObject/Reflection/FReflectionRegistry.h"
 #include "Engine/AActor.h"
 #include "Engine/APawn.h"
+#include "Engine/ACharacter.h"
 #include "Engine/Component/UActorComponent.h"
 #include "Engine/Component/UBillboardTextComponent.h"
 #include "Engine/Component/UCameraComponent.h"
+#include "Engine/Component/UCharacterMovementComponent.h"
 #include "Engine/Component/UPrimitiveComponent.h"
 #include "Engine/Component/UProjectileMovementComponent.h"
 #include "Engine/Component/USimpleVehicleMovementComponent.h"
@@ -299,6 +301,30 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         auto* Movement{CoreUObject::Cast<Engine::UVehicleMovementComponent>(&Ref.Resolve())};
         return Movement != nullptr && Movement->SetDriveInput(Throttle, Brake, Steering);
     };
+    // 캐릭터 이동(언리얼 UCharacterMovementComponent). 속도는 m/s입니다.
+    Component["GetVelocity"] = [](const FLuaComponentRef& Ref) -> sol::optional<FVector> {
+        auto* Movement{CoreUObject::Cast<Engine::UMovementComponent>(&Ref.Resolve())};
+        return Movement != nullptr ? sol::optional<FVector>{Movement->GetVelocity()} : sol::nullopt;
+    };
+    Component["StopMovementImmediately"] = [](const FLuaComponentRef& Ref) {
+        auto* Movement{CoreUObject::Cast<Engine::UMovementComponent>(&Ref.Resolve())};
+        if (Movement != nullptr) {
+            Movement->StopMovementImmediately();
+        }
+        return Movement != nullptr;
+    };
+    Component["IsFalling"] = [](const FLuaComponentRef& Ref) {
+        auto* Movement{CoreUObject::Cast<Engine::UCharacterMovementComponent>(&Ref.Resolve())};
+        return Movement != nullptr && Movement->GetMovementMode() == Engine::EMovementMode::Falling;
+    };
+    Component["GetMaxWalkSpeed"] = [](const FLuaComponentRef& Ref) -> sol::optional<float> {
+        auto* Movement{CoreUObject::Cast<Engine::UCharacterMovementComponent>(&Ref.Resolve())};
+        return Movement != nullptr ? sol::optional<float>{Movement->GetMaxWalkSpeed()} : sol::nullopt;
+    };
+    Component["SetMaxWalkSpeed"] = [](const FLuaComponentRef& Ref, float Speed) {
+        auto* Movement{CoreUObject::Cast<Engine::UCharacterMovementComponent>(&Ref.Resolve())};
+        return Movement != nullptr && Movement->SetMaxWalkSpeed(Speed);
+    };
     Component["ResetDrive"] = [](const FLuaComponentRef& Ref) {
         auto* Movement{CoreUObject::Cast<Engine::UVehicleMovementComponent>(&Ref.Resolve())};
         return Movement != nullptr && Movement->ResetDrive();
@@ -543,6 +569,16 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         }
 
         Pawn->AddMovementInput(WorldDirection, ScaleValue.value_or(1.0f));
+    };
+    // 언리얼 ACharacter::Jump. 걷는 중일 때만 점프하고, 이미 공중이면 false를 돌려줍니다.
+    Actor["Jump"] = [](const FActorRef& Ref) {
+        auto* Character{CoreUObject::Cast<Engine::ACharacter>(&Ref.Resolve())};
+
+        if (Character == nullptr) {
+            throw sol::error{"Jump needs a Character actor"};
+        }
+
+        return Character->Jump();
     };
     Actor["GetComponentByClass"] = [](const FActorRef& Ref, const Core::FString& ClassName) -> sol::optional<FLuaComponentRef> {
         const auto* Class{CoreUObject::FReflectionRegistry::FindClass(ClassName)};

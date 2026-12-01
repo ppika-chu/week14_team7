@@ -69,6 +69,24 @@ namespace Engine {
         bool SetWalkableFloorAngle(float Angle);
 
         /**
+         * @brief 걷는 중이면 Z 속도를 max(지금 Z, mJumpZVelocity)로 올리고 Falling으로 바꿉니다(언리얼 DoJump).
+         * @return 점프했으면 true입니다. 이미 공중이면 false입니다.
+         */
+        bool DoJump();
+
+        /**
+         * @brief 걷기 최고 속력(m/s)입니다.
+         */
+        float GetMaxWalkSpeed() const;
+
+        /**
+         * @brief 걷기 최고 속력(m/s)을 바꿉니다. 달리기·걷기·웅크리기 전환에 씁니다. 예: 걷기 1.5, 보통 3.5, 달리기 6.
+         * @param[in] Speed 0 이상의 유한한 값입니다.
+         * @return 값이 유효하면 true입니다.
+         */
+        bool SetMaxWalkSpeed(float Speed);
+
+        /**
          * @brief 부딪힌 면이 걸을 수 있는 바닥인지 판정합니다(언리얼 IsWalkable).
          * @param[in] Hit sweep 결과입니다.
          * @return 막혔고, 시작부터 겹치지 않았고, 면 노멀 Z가 mWalkableFloorZ 이상이면 true입니다.
@@ -244,6 +262,13 @@ namespace Engine {
          */
         UPROPERTY(Edit, Serialize, Category = "Movement")
         float mMaxStepHeight{0.45f};
+
+        /**
+         * @brief 점프를 시작할 때의 위쪽 속도(m/s)입니다. 언리얼 기본값 420 cm/s입니다.
+         * @details 중력 9.81 m/s²이면 최고 높이는 4.2² / (2 × 9.81) ≈ 0.90 m이고, 다시 땅에 닿기까지 2 × 4.2 / 9.81 ≈ 0.86 s입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Movement")
+        float mJumpZVelocity{4.2f};
 
         /**
          * @brief 지금 밟고 있는 바닥의 노멀입니다. 다음 Walking 틱의 경사 이동에 씁니다.
