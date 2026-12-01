@@ -19,6 +19,12 @@ namespace Engine {
             return {Vector.x, Vector.y, 0.0f};
         }
 
+        /** @brief 막힘 검사 구간 길이(초)입니다(언리얼 BlockDetectionInterval에 해당). */
+        constexpr float BlockCheckInterval{1.0f};
+
+        /** @brief 한 구간 동안 이보다 적게 움직이면 막힌 것으로 봅니다(m, 언리얼 BlockDetectionDistance에 해당). */
+        constexpr float BlockCheckDistance{0.05f};
+
         /** @brief 0보다 큰 유한한 값인지 검사합니다. */
         bool IsPositiveFinite(float Value) {
             return std::isfinite(Value) && Value > 0.0f;
@@ -34,7 +40,6 @@ namespace Engine {
      * @details 한 프레임에 여러 코너를 지날 수 있으므로(코너가 촘촘하거나 반경이 크면) 도착한 코너는 반복해서 건너뜁니다.
      */
     void Engine::UPathFollowingComponent::Tick(float DeltaTime) {
-        (void)DeltaTime;
         mMoveVelocity = {};
 
         const Engine::UWorld* World{GetWorld()};
@@ -66,6 +71,26 @@ namespace Engine {
             ToCorner = Planar(Points[mNextPathIndex] - Location);
         }
 
+        // 막힘 검사: 1초마다 구간 시작 위치에서 수평으로 5cm도 못 갔으면 벽이나 턱에 걸린 것으로 보고 멈춥니다.
+        // 예: 벽에 대고 미끄러지지도 못하면 1초 뒤 Blocked입니다. 첫 Tick은 시작 위치만 잡습니다.
+        if (mBlockCheckElapsed < 0.0f) {
+            mBlockCheckLocation = Location;
+            mBlockCheckElapsed = 0.0f;
+        } else {
+            mBlockCheckElapsed += DeltaTime;
+
+            if (mBlockCheckElapsed >= BlockCheckInterval) {
+                if (Planar(Location - mBlockCheckLocation).Length() < BlockCheckDistance) {
+                    Finish(Engine::EPathFollowingResult::Blocked);
+
+                    return;
+                }
+
+                mBlockCheckLocation = Location;
+                mBlockCheckElapsed = 0.0f;
+            }
+        }
+
         mMoveVelocity = ToCorner.Normalized() * mMaxSpeed;
     }
 
@@ -82,6 +107,8 @@ namespace Engine {
         mPath = Path;
         mNextPathIndex = 1;
         mStatus = Engine::EPathFollowingStatus::Moving;
+        // 새 경로마다 막힘 검사를 처음부터 합니다. 시작 위치는 첫 Tick에서 잡습니다.
+        mBlockCheckElapsed = -1.0f;
 
         return true;
     }
@@ -146,6 +173,7 @@ namespace Engine {
         mPath.reset();
         mNextPathIndex = 0;
         mMoveVelocity = {};
+        mBlockCheckElapsed = -1.0f;
     }
 
 }

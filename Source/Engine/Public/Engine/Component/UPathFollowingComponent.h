@@ -27,6 +27,7 @@ namespace Engine {
         None,    ///< 아직 끝난 이동이 없습니다.
         Success, ///< 마지막 코너에 도착했습니다.
         Aborted, ///< 새 요청이나 직접 입력으로 중단했습니다.
+        Blocked, ///< 1초 동안 5cm도 못 움직여 막힌 것으로 보고 멈췄습니다.
         Invalid  ///< 경로가 비었거나 내비메시 재빌드로 무효가 되었습니다.
     };
 
@@ -170,6 +171,16 @@ namespace Engine {
          * @brief 이번 프레임에 원하는 수평 속도입니다.
          */
         FVector mMoveVelocity{};
+
+        /**
+         * @brief 막힘 검사 구간을 시작한 위치입니다. 구간이 끝날 때 이 위치에서 얼마나 움직였는지 봅니다.
+         */
+        FVector mBlockCheckLocation{};
+
+        /**
+         * @brief 막힘 검사 구간이 시작된 뒤 흐른 시간(초)입니다. 음수이면 아직 시작 위치를 잡지 않았습니다.
+         */
+        float mBlockCheckElapsed{-1.0f};
     };
 
 }
