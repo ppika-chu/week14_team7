@@ -53,6 +53,11 @@ namespace PhysicsRuntime {
          */
         extern Core::FStat StaticBodies;
 
+        /**
+         * @brief PxPhysics가 가진 하이트필드 수입니다. 레벨을 오가도 늘지 않아야 합니다(C3 수명 검증).
+         */
+        extern Core::FStat HeightFields;
+
         extern Core::FStat SweepQueries;
         extern Core::FStat SweepQueryTime;
         extern Core::FStat OverlapQueries;
