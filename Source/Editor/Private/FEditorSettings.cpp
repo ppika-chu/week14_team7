@@ -61,6 +61,7 @@ namespace {
         {"Bounds", &Engine::FEngineShowFlags::mBounds},
         {"Collision", &Engine::FEngineShowFlags::mCollision},
         {"Grid", &Engine::FEngineShowFlags::mGrid},
+        {"Axes", &Engine::FEngineShowFlags::mAxes},
         {"LandscapeWireframe", &Engine::FEngineShowFlags::mLandscapeWireframe},
         {"LODColoration", &Engine::FEngineShowFlags::mLODColoration},
         {"Navigation", &Engine::FEngineShowFlags::mNavigation}
