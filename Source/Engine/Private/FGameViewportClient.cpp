@@ -24,6 +24,9 @@ namespace Engine {
 
         DEFINE_LOG_CATEGORY_STATIC(LogGameViewport, Log, All);
 
+        /** @brief 커서 피킹 레이의 최대 거리(m)입니다. 화면에 보이는 먼 지형까지 닿도록 넉넉히 잡습니다. */
+        constexpr float CursorTraceDistance{10000.0f};
+
     }
 
     /**
@@ -44,6 +47,8 @@ namespace Engine {
         }
 
         mWorld = World;
+        // 이전 월드의 클릭 지점이 새 월드에 남지 않게 비웁니다.
+        mCursorHit.reset();
 
         return true;
     }
@@ -96,13 +101,25 @@ namespace Engine {
             return;
         }
 
+        // 클릭 한 번에 한 번만 검사합니다. 빗나가면 이전 지점을 지웁니다.
         FRay Ray{};
+        Engine::FHitResult Hit{};
 
-        if (DeprojectCursor(*Cursor, Ray)) {
-            MACAW_LOG(LogGameViewport, Log, "Cursor ({:.0f}, {:.0f}) / ({:.0f}, {:.0f}) -> ray origin ({:.2f}, {:.2f}, {:.2f}) direction ({:.3f}, {:.3f}, {:.3f})",
-                      Cursor->mPosition.x, Cursor->mPosition.y, Cursor->mViewportSize.x, Cursor->mViewportSize.y,
-                      Ray.mOrigin.x, Ray.mOrigin.y, Ray.mOrigin.z, Ray.mDirection.x, Ray.mDirection.y, Ray.mDirection.z);
+        if (!DeprojectCursor(*Cursor, Ray) || !World->RaycastLandscape(Ray, CursorTraceDistance, Hit)) {
+            mCursorHit.reset();
+            MACAW_LOG(LogGameViewport, Log, "Cursor ({:.0f}, {:.0f}) hit no landscape", Cursor->mPosition.x, Cursor->mPosition.y);
+
+            return;
         }
+
+        mCursorHit = Hit;
+        MACAW_LOG(LogGameViewport, Log, "Cursor ({:.0f}, {:.0f}) -> landscape ({:.2f}, {:.2f}, {:.2f}) normal ({:.3f}, {:.3f}, {:.3f})",
+                  Cursor->mPosition.x, Cursor->mPosition.y,
+                  Hit.mLocation.x, Hit.mLocation.y, Hit.mLocation.z, Hit.mNormal.x, Hit.mNormal.y, Hit.mNormal.z);
+    }
+
+    const std::optional<Engine::FHitResult>& Engine::FGameViewportClient::GetCursorHit() const {
+        return mCursorHit;
     }
 
     bool Engine::FGameViewportClient::ShouldShowMouseCursor() const {

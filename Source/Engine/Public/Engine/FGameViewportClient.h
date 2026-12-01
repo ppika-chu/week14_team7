@@ -10,6 +10,7 @@
 #include "Core/Input.h"
 #include "Engine/FWorldHandle.h"
 #include "Engine/FSceneView.h"
+#include "Engine/Collision/FHitResult.h"
 
 #include <optional>
 
@@ -102,6 +103,12 @@ namespace Engine {
         void ProcessInput(const Core::FInput& Input, float DeltaTime, const std::optional<Engine::FGameViewportCursor>& Cursor);
 
         /**
+         * @brief 마지막 왼쪽 클릭이 닿은 지형 지점을 반환합니다(언리얼 GetHitResultUnderCursor 결과를 저장해 둔 것).
+         * @return 클릭한 곳에 지형이 있었으면 결과, 지형을 빗나갔거나 아직 클릭하지 않았으면 nullopt입니다.
+         */
+        const std::optional<Engine::FHitResult>& GetCursorHit() const;
+
+        /**
          * @brief 뷰포트 또는 패널의 현재 내용을 그립니다.
          * @param[in] Viewport 출력 타깃과 크기를 제공하는 뷰포트입니다.
          */
@@ -117,6 +124,11 @@ namespace Engine {
          * @brief 클라이언트가 사용하는 실행 월드의 세대 핸들입니다.
          */
         Engine::FWorldHandle mWorld{};
+
+        /**
+         * @brief 마지막 왼쪽 클릭이 닿은 지형 지점입니다. 클릭할 때만 바뀌고, 월드가 바뀌면 비웁니다.
+         */
+        std::optional<Engine::FHitResult> mCursorHit{};
         bool mShowDepthOfField{true};
         float mPhysicsBodyLineThickness{};
     };
