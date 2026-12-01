@@ -151,7 +151,8 @@ local function UpdateControls()
             StartAction("Sword_Attack")
         elseif Input.WasPressed(Key.K) then
             StartAction("Spell_Simple_Shoot")
-        elseif Input.WasPressed(Key.MouseLeft) then
+        elseif Input.WasPressed(Key.MouseLeft) and not Input.ShouldShowMouseCursor() then
+            -- 커서가 보이면 왼쪽 클릭은 클릭 이동(지형 피킹)에 쓰므로 펀치하지 않습니다.
             StartAction(State.mAim and "Pistol_Shoot" or (State.mAlternatePunch and "Punch_Cross" or "Punch_Jab"))
             State.mAlternatePunch = not State.mAlternatePunch
         end
@@ -263,6 +264,19 @@ local function MovePlayer(Step)
         Direction = Direction:Normalized()
     end
 
+    -- 클릭 이동: 키 입력이 있으면 클릭 이동을 취소하고, 없으면 경로 따라가기가 정한 방향으로 걷습니다.
+    local PathFollowing = State.mPathFollowing
+    if PathFollowing and PathFollowing:IsFollowingPath() then
+        if Direction:LengthSquared() > 0.0001 then
+            PathFollowing:AbortPathMove()
+        else
+            local PathVelocity = PathFollowing:GetPathMoveVelocity()
+            if PathVelocity:LengthSquared() > 0.0001 then
+                Direction = PathVelocity:Normalized()
+            end
+        end
+    end
+
     local Sprint = Input.IsDown(Key.Shift) or Input.IsDown(Key.LeftShift) or Input.IsDown(Key.RightShift)
     local TargetSpeed = State.mSwim and 2.2 or ((State.mCrouch or State.mAim or Input.IsDown(Key.Z)) and Settings.WalkSpeed or (Sprint and Settings.SprintSpeed or Settings.MoveSpeed))
     local Rolling = State.mBusy == "Action" and State.mActionName == "Roll"
@@ -327,6 +341,8 @@ function BeginPlay()
     State.mCamera = assert(World.FindActor("Follow Camera"), "The follow camera is missing.")
     assert(World.SetActiveCamera(State.mCamera), "The follow camera needs a camera component.")
     State.mSpawn = Actor:GetActorTransform()
+    -- 없어도 됩니다. 붙어 있으면 클릭 이동을 씁니다.
+    State.mPathFollowing = Actor:GetComponentByClass("UPathFollowingComponent")
 
     ResetPlayer()
     UpdateCamera(0)
