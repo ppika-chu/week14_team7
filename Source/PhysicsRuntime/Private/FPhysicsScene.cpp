@@ -436,7 +436,8 @@ namespace PhysicsRuntime {
             OutHit.mBody = Touch.actor != nullptr ? PhysicsRuntime::FBodyInstance::FromPxActor(*Touch.actor) : nullptr;
             OutHit.mDistance = Distance;
             OutHit.mImpactPoint = PhysicsRuntime::ToFVector(Touch.position);
-            OutHit.mImpactNormal = PhysicsRuntime::ToFVector(Touch.normal);
+            OutHit.mNormal = PhysicsRuntime::ToFVector(Touch.normal);
+            OutHit.mImpactNormal = PhysicsRuntime::FindGeomOpposingNormal(physx::PxGeometryType::eSPHERE, Touch, Direction);
             OutHit.mPenetrationDepth = {};
             OutHit.mStartPenetrating = false;
         }

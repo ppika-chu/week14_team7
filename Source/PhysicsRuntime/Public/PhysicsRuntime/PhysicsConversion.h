@@ -68,4 +68,16 @@ namespace PhysicsRuntime {
      */
     physx::PxQuat GetSphylBasis();
 
+    /**
+     * @brief 캡슐·구 sweep 결과에서 접촉 법선 대신 실제로 맞은 면의 법선을 구합니다(언리얼 FindGeomOpposingNormal).
+     * @param[in] SweptType 쓸어 간 형상의 종류입니다. 캡슐·구가 아니면 접촉 법선을 그대로 돌려줍니다.
+     * @param[in] Hit PhysX sweep 결과입니다. actor, shape, normal, faceIndex를 씁니다.
+     * @param[in] TraceDirection 쓸어 간 월드 방향입니다.
+     * @return 월드 면 법선입니다.
+     *         - 상자: 접촉 법선에 성분이 있는 면들 중 이동 방향과 가장 반대인 면(언리얼 TAABB::FindGeometryOpposingNormal)
+     *         - 하이트필드·삼각형 메시: 맞은 삼각형의 법선을 접촉 법선 쪽으로 맞춘 것
+     *         - 그 밖의 형상: 접촉 법선
+     */
+    FVector FindGeomOpposingNormal(physx::PxGeometryType::Enum SweptType, const physx::PxSweepHit& Hit, const physx::PxVec3& TraceDirection);
+
 }

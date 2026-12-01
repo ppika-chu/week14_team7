@@ -145,6 +145,68 @@ namespace PhysicsRuntime {
              */
             const PhysicsRuntime::FIgnoreBodyPredicate& mShouldIgnore;
         };
+
+        /**
+         * @brief 형상 하나를 시작 자세에서 Delta만큼 쓸어, 지금까지 찾은 막힘보다 가까우면 OutHit을 바꿉니다.
+         * @param[in] Querier 쿼리하는 바디입니다. 충돌 응답 합치기와 자기 강체 제외에 씁니다.
+         * @param[in] Scene 쿼리할 PhysX 장면입니다.
+         * @param[in] Geometry 쓸어 갈 형상입니다.
+         * @param[in] StartPose 형상의 시작 월드 자세입니다.
+         * @param[in] Delta 이동할 월드 변위(m)이며, 길이가 0보다 커야 합니다.
+         * @param[in,out] OutHit 가장 가까운 막힘입니다.
+         * @param[in,out] Found 이미 막힘을 찾았는지이며, 이번에 찾으면 true로 바꿉니다.
+         * @param[in] ShouldIgnore true를 반환한 바디는 무시합니다.
+         */
+        void SweepGeometryClosest(
+            const PhysicsRuntime::FBodyInstance& Querier,
+            physx::PxScene& Scene,
+            const physx::PxGeometry& Geometry,
+            const physx::PxTransform& StartPose,
+            const FVector& Delta,
+            PhysicsRuntime::FBodySweepHit& OutHit,
+            bool& Found,
+            const PhysicsRuntime::FIgnoreBodyPredicate& ShouldIgnore
+        ) {
+            const float Length{Delta.Length()};
+            const physx::PxVec3 Direction{PhysicsRuntime::ToPxVec3(Delta / Length)};
+            // 시작부터 겹친 바디를 이동 방향으로 걸러야 하므로 Block 바디를 모두 터치로 받아 가장 가까운 것을 직접 고릅니다.
+            FResponseQueryFilter Callback{Querier, physx::PxQueryHitType::eTOUCH, physx::PxQueryHitType::eNONE, ShouldIgnore};
+            const physx::PxQueryFilterData Filter{physx::PxQueryFlag::eSTATIC | physx::PxQueryFlag::eDYNAMIC | physx::PxQueryFlag::ePREFILTER | physx::PxQueryFlag::eNO_BLOCK};
+            Core::TArray<physx::PxSweepHit> Touches(256);
+            physx::PxSweepBuffer Buffer{Touches.data(), static_cast<physx::PxU32>(Touches.size())};
+
+            // 시작부터 겹친 바디의 침투 방향과 깊이를 받기 위해 MTD를 계산합니다.
+            if (!Scene.sweep(Geometry, StartPose, Direction, Length, Buffer, physx::PxHitFlag::eDEFAULT | physx::PxHitFlag::eMTD, Filter, &Callback)) {
+                return;
+            }
+
+            for (physx::PxU32 Index{}; Index < Buffer.getNbTouches(); ++Index) {
+                const physx::PxSweepHit& Touch{Buffer.getTouch(Index)};
+                const bool StartPenetrating{Touch.hadInitialOverlap()};
+                const FVector Normal{PhysicsRuntime::ToFVector(Touch.normal)};
+
+                // 이미 겹친 바디에서 멀어지는 이동은 막지 않습니다.
+                if (StartPenetrating && Delta.Dot(Normal) >= 0.0f) {
+                    continue;
+                }
+
+                const Core::FLength Distance{StartPenetrating ? Core::FLength{} : Core::FLength::FromBase(Touch.distance)};
+
+                if (Found && Distance >= OutHit.mDistance) {
+                    continue;
+                }
+
+                Found = true;
+                OutHit.mBody = Touch.actor != nullptr ? PhysicsRuntime::FBodyInstance::FromPxActor(*Touch.actor) : nullptr;
+                OutHit.mDistance = Distance;
+                OutHit.mImpactPoint = PhysicsRuntime::ToFVector(Touch.position);
+                OutHit.mNormal = Normal;
+                // 시작부터 겹쳤으면 접촉 법선이 빠져나갈 방향이므로 그대로 둡니다.
+                OutHit.mImpactNormal = StartPenetrating ? Normal : PhysicsRuntime::FindGeomOpposingNormal(Geometry.getType(), Touch, Direction);
+                OutHit.mPenetrationDepth = StartPenetrating ? Core::FLength::FromBase(std::max(0.0f, -Touch.distance)) : Core::FLength{};
+                OutHit.mStartPenetrating = StartPenetrating;
+            }
+        }
     }
 
     /**
@@ -604,11 +666,6 @@ namespace PhysicsRuntime {
 
         const physx::PxTransform ActorPose{mActor->getGlobalPose()};
         const physx::PxTransform StartPose{ActorPose.p + PhysicsRuntime::ToPxVec3(StartOffset), ActorPose.q};
-        const physx::PxVec3 Direction{PhysicsRuntime::ToPxVec3(Delta / Length)};
-        // 시작부터 겹친 바디를 이동 방향으로 걸러야 하므로 Block 바디를 모두 터치로 받아 가장 가까운 것을 직접 고릅니다.
-        FResponseQueryFilter Callback{*this, physx::PxQueryHitType::eTOUCH, physx::PxQueryHitType::eNONE, ShouldIgnore};
-        const physx::PxQueryFilterData Filter{physx::PxQueryFlag::eSTATIC | physx::PxQueryFlag::eDYNAMIC | physx::PxQueryFlag::ePREFILTER | physx::PxQueryFlag::eNO_BLOCK};
-        Core::TArray<physx::PxSweepHit> Touches(256);
         bool Found{};
 
         for (const physx::PxShape* Shape : Shapes) {
@@ -617,37 +674,7 @@ namespace PhysicsRuntime {
             }
 
             const physx::PxGeometryHolder Geometry{Shape->getGeometry()};
-            physx::PxSweepBuffer Buffer{Touches.data(), static_cast<physx::PxU32>(Touches.size())};
-
-            // 시작부터 겹친 바디의 침투 방향과 깊이를 받기 위해 MTD를 계산합니다.
-            if (!mScene->GetScene()->sweep(Geometry.any(), StartPose * Shape->getLocalPose(), Direction, Length, Buffer, physx::PxHitFlag::eDEFAULT | physx::PxHitFlag::eMTD, Filter, &Callback)) {
-                continue;
-            }
-
-            for (physx::PxU32 Index{}; Index < Buffer.getNbTouches(); ++Index) {
-                const physx::PxSweepHit& Touch{Buffer.getTouch(Index)};
-                const bool StartPenetrating{Touch.hadInitialOverlap()};
-                const FVector Normal{PhysicsRuntime::ToFVector(Touch.normal)};
-
-                // 이미 겹친 바디에서 멀어지는 이동은 막지 않습니다.
-                if (StartPenetrating && Delta.Dot(Normal) >= 0.0f) {
-                    continue;
-                }
-
-                const Core::FLength Distance{StartPenetrating ? Core::FLength{} : Core::FLength::FromBase(Touch.distance)};
-
-                if (Found && Distance >= OutHit.mDistance) {
-                    continue;
-                }
-
-                Found = true;
-                OutHit.mBody = Touch.actor != nullptr ? FromPxActor(*Touch.actor) : nullptr;
-                OutHit.mDistance = Distance;
-                OutHit.mImpactPoint = PhysicsRuntime::ToFVector(Touch.position);
-                OutHit.mImpactNormal = Normal;
-                OutHit.mPenetrationDepth = StartPenetrating ? Core::FLength::FromBase(std::max(0.0f, -Touch.distance)) : Core::FLength{};
-                OutHit.mStartPenetrating = StartPenetrating;
-            }
+            SweepGeometryClosest(*this, *mScene->GetScene(), Geometry.any(), StartPose * Shape->getLocalPose(), Delta, OutHit, Found, ShouldIgnore);
         }
 
         return Found;

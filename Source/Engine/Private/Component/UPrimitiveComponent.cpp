@@ -473,8 +473,8 @@ namespace Engine {
         constexpr Core::FLength PullBackDistance{1_cm};
         FVector Adjustment{};
 
-        if (PenetrationMode == EInitialPenetrationMode::Resolve && SweepHit.mStartPenetrating && SweepHit.mImpactNormal.IsNormalized() && SweepHit.mPenetrationDepth.IsFinite() && SweepHit.mPenetrationDepth > 0_m) {
-            const FVector Candidate{SweepHit.mImpactNormal * (SweepHit.mPenetrationDepth + PullBackDistance).GetBase()};
+        if (PenetrationMode == EInitialPenetrationMode::Resolve && SweepHit.mStartPenetrating && SweepHit.mNormal.IsNormalized() && SweepHit.mPenetrationDepth.IsFinite() && SweepHit.mPenetrationDepth > 0_m) {
+            const FVector Candidate{SweepHit.mNormal * (SweepHit.mPenetrationDepth + PullBackDistance).GetBase()};
             const FVector AdjustedStart{OutHit.mTraceStart + Candidate};
             const FVector AdjustedEnd{AdjustedStart + Delta};
             PhysicsRuntime::FBodySweepHit AdjustmentHit{};
@@ -505,7 +505,7 @@ namespace Engine {
         OutHit.mDistance = SweepHit.mDistance;
         OutHit.mLocation = OutHit.mTraceStart + Delta * OutHit.mTime;
         OutHit.mImpactPoint = SweepHit.mImpactPoint;
-        OutHit.mNormal = SweepHit.mImpactNormal;
+        OutHit.mNormal = SweepHit.mNormal;
         OutHit.mImpactNormal = SweepHit.mImpactNormal;
         OutHit.mPenetrationDepth = SweepHit.mPenetrationDepth;
         OutHit.SetComponent(OtherComponent);

@@ -73,7 +73,15 @@ namespace PhysicsRuntime {
         FVector mImpactPoint{};
 
         /**
-         * @brief 막은 표면에서 이동한 바디 쪽을 향하는 법선입니다.
+         * @brief 접점에서 이동한 바디 쪽을 향하는 접촉 법선입니다(언리얼 FHitResult::Normal).
+         * @details 캡슐·구가 모서리에 닿으면 모서리에서 구 중심을 향하므로 면보다 기울어 있습니다. 시작부터 겹쳤으면 빠져나갈 방향입니다.
+         */
+        FVector mNormal{};
+
+        /**
+         * @brief 맞은 면의 법선입니다(언리얼 FHitResult::ImpactNormal).
+         * @details 캡슐·구로 쓸었을 때 상자는 접촉 법선에 들어 있는 면 중 이동 방향과 가장 반대인 면, 하이트필드·삼각형 메시는 맞은 삼각형의 법선입니다.
+         *          그 밖의 형상이나 시작부터 겹친 경우는 mNormal과 같습니다.
          */
         FVector mImpactNormal{};
 
