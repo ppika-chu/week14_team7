@@ -5,7 +5,7 @@
  * 규약
  * - ULandscapeComponent와 같은 시작 칸·같은 위치로 짝을 이룹니다(언리얼과 같음). 렌더는 하지 않습니다.
  * - 하이트필드는 이웃 컴포넌트와 경계 샘플을 공유하는 65 × 65 샘플입니다.
- * - 강체·형상·필터·씬 등록을 이 컴포넌트가 직접 하고, FBodyInstance에는 결과만 넘깁니다(언리얼 LandscapeCollision.cpp:363-540).
+ * - 강체·형상·필터·씬 등록을 이 컴포넌트가 직접 하고, FBodyInstance에는 결과만 넘깁니다(언리얼 ULandscapeHeightfieldCollisionComponent::OnCreatePhysicsState).
  * - 하이트필드는 형상이 참조 횟수로 붙잡습니다. 바디를 해제하면 하이트필드도 함께 해제됩니다.
  */
 
@@ -76,9 +76,9 @@ namespace Engine {
     protected:
         /**
          * @brief 하이트필드를 만들고 정적 강체에 붙여 물리 장면에 넣습니다.
-         * @details 순서(언리얼 LandscapeCollision.cpp 대응 줄):
-         *          샘플·하이트필드(:370) → 자세·배율(:380-388) → 정적 강체(:390-404) → 형상(:411-415) → 달릴 수 있는 면(:418-433)
-         *          → userData(:514) → 소유자(:511) → SetPhysicsActor(:512) → ApplyCollisionSettings → 씬 추가(:530) → 하이트필드 손 놓기.
+         * @details 순서(언리얼 ULandscapeHeightfieldCollisionComponent::OnCreatePhysicsState와 같음):
+         *          샘플·하이트필드 → 자세·배율 → 정적 강체 → 형상 → 달릴 수 있는 면
+         *          → userData → 소유자 → SetPhysicsActor → ApplyCollisionSettings → 씬 추가 → 하이트필드 손 놓기.
          */
         void OnCreatePhysicsState() override;
 

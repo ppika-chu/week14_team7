@@ -33,7 +33,7 @@ namespace PhysicsRuntime {
             Sample.materialIndex0 = physx::PxBitAndByte{0, false};
             Sample.materialIndex1 = physx::PxBitAndByte{0, false};
 
-            // 플래그를 켜면 이 샘플이 왼쪽 위인 칸의 대각선이 이 샘플 → 맞은편(r + 1, c + 1)으로 갑니다(PxHeightFieldSample.h:95).
+            // 플래그를 켜면 이 샘플이 왼쪽 위인 칸의 대각선이 이 샘플 → 맞은편(r + 1, c + 1)으로 갑니다(PxHeightFieldSample::materialIndex0 설명).
             if (DiagonalFromOrigin) {
                 Sample.setTessFlag();
             }

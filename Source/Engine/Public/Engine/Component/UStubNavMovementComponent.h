@@ -21,8 +21,8 @@ namespace Engine {
     /**
      * @brief 입력과 경로 요청을 합친 속도로 XY를 옮기고, 지형이 있으면 Z를 지형 높이 + 캡슐 반키로 맞춥니다.
      * @details 속도 합치기는 언리얼 UCharacterMovementComponent::CalcVelocity와 같은 순서입니다.
-     *          1) 입력 방향을 길이 1로 제한(CharacterMovementComponent.cpp:8136 GetClampedToMaxSize(1)) × mMaxSpeed
-     *          2) 요청 속력을 mMaxSpeed로 제한(CharacterMovementComponent.cpp:3978 Min(MaxSpeed, RequestedSpeed))
+     *          1) 입력 방향을 길이 1로 제한(언리얼 ScaleInputAcceleration의 GetClampedToMaxSize(1)) × mMaxSpeed
+     *          2) 요청 속력을 mMaxSpeed로 제한(언리얼 ApplyRequestedMove의 Min(MaxSpeed, RequestedSpeed))
      *          3) 두 속도를 더한 뒤 합도 mMaxSpeed로 제한
      *          지형 처리:
      *          - 월드에 ALandscape가 없으면(던전) XY만 옮기고 Z는 그대로 둡니다.
