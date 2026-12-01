@@ -299,6 +299,9 @@ namespace Editor {
             Changed = ImGui::Checkbox("Collision", &Flags.mCollision) || Changed;
             Changed = ImGui::Checkbox("Grid", &Flags.mGrid) || Changed;
             Changed = ImGui::Checkbox("World Axes", &Flags.mAxes) || Changed;
+            Changed = ImGui::Checkbox("Landscape Wireframe", &Flags.mLandscapeWireframe) || Changed;
+            Changed = ImGui::Checkbox("LOD Coloration", &Flags.mLODColoration) || Changed;
+            Changed = ImGui::Checkbox("Navigation", &Flags.mNavigation) || Changed;
 
             ImGui::Separator();
 

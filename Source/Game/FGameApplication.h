@@ -13,6 +13,7 @@
 #include "Engine/FSceneViewport.h"
 #include "Platform/Window.h"
 #include "Renderer/Renderer.h"
+#include "NavigationSystem/FNavigationSystemModule.h"
 
 namespace Game {
 
@@ -72,6 +73,11 @@ namespace Game {
          * @brief 애플리케이션이 소유한 렌더러입니다.
          */
         Renderer::FRenderer mRenderer{};
+
+        /**
+         * @brief 애플리케이션이 소유한 내비 시스템 모듈로 월드마다 내비 시스템 제작
+         */
+        NavigationSystem::FNavigationSystemModule mNavigationSystemModule{};
 
         /**
          * @brief 실행 중인 프로젝트입니다.

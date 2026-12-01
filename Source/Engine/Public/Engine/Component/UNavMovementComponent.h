@@ -4,8 +4,8 @@
  * @ingroup Engine
  * 규약 (Day 3부터는 4명 합의 없이 수정하지 않습니다)
  * - 계층은 언리얼과 같이 UMovementComponent → UNavMovementComponent → UPawnMovementComponent입니다.
- * - 요청 속도는 매 틱 한 번 쓰고 지웁니다. 요청이 끊기면 다음 틱부터 움직이지 않습니다.
- * - 이 클래스의 Tick은 캐릭터 이동(C)이 나오기 전까지 쓰는 스텁입니다. 평지를 가정해 XY만 움직이고 Z는 바꾸지 않습니다.
+ * - 이 클래스는 요청을 저장만 하고 스스로 움직이지 않습니다(언리얼과 같음). 실제 이동은 자식 클래스의 Tick이 합니다.
+ * - 요청 속도는 자식이 매 틱 한 번 쓰고 ClearRequestedVelocity로 지웁니다. 요청이 끊기면 다음 틱부터 움직이지 않습니다.
  * - NavAgentProps의 반경·높이는 OnRegister에서, 그리고 캡슐의 반경·반높이가 편집될 때 캡슐에서 복사합니다.
  */
 
@@ -59,11 +59,21 @@ namespace Engine {
          */
         Engine::FNavAgentProperties& GetNavAgentPropertiesRef();
 
+    protected:
         /**
-         * @brief 요청 속도가 있으면 XY로 속도 × DeltaTime만큼 이동하고 요청을 지웁니다.
-         * @param[in] DeltaTime 초 단위 시간 간격입니다.
+         * @brief 아직 쓰지 않은 이동 요청이 있는지 반환합니다.
          */
-        void Tick(float DeltaTime) override;
+        bool HasRequestedVelocity() const;
+
+        /**
+         * @brief 마지막으로 요청받은 월드 속도(m/s)입니다. 요청이 없으면 영벡터입니다.
+         */
+        const FVector& GetRequestedVelocity() const;
+
+        /**
+         * @brief 요청을 썼으므로 지웁니다. 자식의 Tick 끝에서 부릅니다.
+         */
+        void ClearRequestedVelocity();
 
     private:
         /**

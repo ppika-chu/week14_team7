@@ -380,6 +380,7 @@ namespace Editor {
 
                 State.mDelete = Keyboard && Input.WasPressed(EKey::Delete);
                 State.mFocusSelection = Keyboard && Input.WasPressed(EKey::F);
+                State.mNavigation = Keyboard && Input.WasPressed(EKey::P);
 
                 State.mForward = Keyboard && Input.IsDown(EKey::W);
                 State.mBackward = Keyboard && Input.IsDown(EKey::S);

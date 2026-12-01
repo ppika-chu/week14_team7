@@ -419,6 +419,8 @@ namespace Renderer {
         static Core::FStat DrawCalls{"render", "Scene/editor draw calls"};
         static Core::FStat Primitives{"render", "Visible primitives (sum of views)"};
         static Core::FStat Uploads{"render", "Object uploads"};
+        static Core::FStat LandscapeComponentDrawn{"render", "Landscape components drawn"};
+        static Core::FStat LandsacpeComponentTotal{"render", "Landscape components total"};
         static Core::FStat GpuBytes{"memory", "GPU buffers/target estimate (last view)", Core::EStatUnit::Bytes, Core::EStatMode::Gauge};
         const Core::FScopedStatTimer StatTimer{RenderTime};
         const RenderCore::FRenderStats PreviousStats{mStats};
@@ -1525,10 +1527,13 @@ namespace Renderer {
     /**
      * @brief 그림자 아틀라스 깊이 패스에 사용할 깊이 전용 파이프라인을 반환합니다.
      */
-    Renderer::FMaterialPipeline* Renderer::FRenderer::GetDepthPipeline(bool Skinned, bool Cloth) {
+    Renderer::FMaterialPipeline* Renderer::FRenderer::GetDepthPipeline(bool Skinned, bool Cloth, bool Landscape) {
         Cloth = Cloth && Skinned;
+        Landscape = Landscape && !Skinned;
 
-        const Core::FString Key{Skinned ? (Cloth ? "shaders/depth.hlsl|depth|skinned|cloth" : "shaders/depth.hlsl|depth|skinned") : "shaders/depth.hlsl|depth"};
+        // 지형은 컴포넌트마다 정점 버퍼가 달라 묶어 그릴 수 없으므로 스키닝처럼 객체 상수(b0)의 World로 한 번씩 그립니다.
+        const bool Instanced{!Skinned && !Landscape};
+        const Core::FString Key{Skinned ? (Cloth ? "shaders/depth.hlsl|depth|skinned|cloth" : "shaders/depth.hlsl|depth|skinned") : Landscape ? "shaders/depth.hlsl|depth|landscape" : "shaders/depth.hlsl|depth"};
         const auto Existing{mMaterialPipelines.find(Key)};
 
         if (Existing != mMaterialPipelines.end()) {
@@ -1542,7 +1547,13 @@ namespace Renderer {
         RenderCore::FShaderDescription Description{};
         Description.mSourcePath = mShaderDirectory / "Depth.hlsl";
         Description.mIncludeDirectories = {Description.mSourcePath.parent_path(), mShaderDirectory};
-        Description.mMacros.push_back({Skinned ? "MacawSkinned" : "MacawInstanced", "1"});
+        // 지형은 두 매크로를 모두 넣지 않아 Depth.hlsl의 객체 상수 경로(World)를 씁니다.
+        // MACAW_LANDSCAPE는 입력 레이아웃을 지형 배치로 고르는 표시입니다(그림자에서는 위치만 읽어 정적 메시와 같은 모양).
+        if (Landscape) {
+            Description.mMacros.push_back({"MACAW_LANDSCAPE", "1"});
+        } else {
+            Description.mMacros.push_back({Skinned ? "MacawSkinned" : "MacawInstanced", "1"});
+        }
 
         if (Cloth) {
             Description.mMacros.push_back({"MacawCloth", "1"});
@@ -1556,11 +1567,11 @@ namespace Renderer {
         Description.mCompileFlags |= D3DCOMPILE_OPTIMIZATION_LEVEL3;
 #endif
 
-        std::shared_ptr<Renderer::FShaderInstance> Vertex{GetShaderInstance(Description, Renderer::EMeshPass::ShadowDepth, !Skinned, Skinned)};
+        std::shared_ptr<Renderer::FShaderInstance> Vertex{GetShaderInstance(Description, Renderer::EMeshPass::ShadowDepth, Instanced, Skinned)};
         std::unique_ptr<Renderer::FMaterialPipeline> Pipeline{};
 
         if (Vertex != nullptr) {
-            Pipeline = std::make_unique<Renderer::FMaterialPipeline>(Renderer::EMeshPass::ShadowDepth, std::move(Vertex), nullptr, true, !Skinned, Skinned);
+            Pipeline = std::make_unique<Renderer::FMaterialPipeline>(Renderer::EMeshPass::ShadowDepth, std::move(Vertex), nullptr, true, Instanced, Skinned);
 
             Core::FString Diagnostics{};
 

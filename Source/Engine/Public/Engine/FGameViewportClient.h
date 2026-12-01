@@ -69,6 +69,13 @@ namespace Engine {
         void SetPhysicsBodiesView(bool Enabled, float LineThickness);
 
         /**
+         * @brief 이 게임 뷰포트의 내비메시 표시 여부를 설정합니다.
+         * @param[in] Enabled 내비메시를 반투명 오버레이로 그릴지 여부입니다.
+         * @note 게임 뷰포트에는 에디터의 Show Flag가 전달되지 않아 설정 함수를 따로 둡니다.
+         */
+        void SetNavigationView(bool Enabled);
+
+        /**
          * @brief 연결된 월드가 커서를 보이길 원하는지 반환합니다. PIE와 독립 실행이 같은 규칙을 씁니다.
          * @details false(기본값)면 게임 입력 포커스가 있는 동안 마우스를 캡처해 시점 조작에 씁니다.
          *          true면 캡처하지 않고 커서를 보여 클릭 위치를 그대로 씁니다(언리얼 bShowMouseCursor).
@@ -131,6 +138,9 @@ namespace Engine {
         std::optional<Engine::FHitResult> mCursorHit{};
         bool mShowDepthOfField{true};
         float mPhysicsBodyLineThickness{};
+
+        /** @brief 이 뷰포트가 내비메시 오버레이를 그릴지 여부입니다. */
+        bool mNavigationView{};
     };
 
 }

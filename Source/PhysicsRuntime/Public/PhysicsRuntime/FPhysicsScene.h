@@ -88,7 +88,7 @@ namespace PhysicsRuntime {
 
         /**
          * @brief 장면을 한 스텝 진행하고 결과를 받을 때까지 기다립니다.
-         * @param[in] StepSeconds 진행할 시간(초)이며 양의 유한값이어야 합니다.
+         * @param[in] Step 진행할 시간(초)이며 양의 유한값이어야 합니다.
          * @return 시뮬레이션을 진행했으면 true, 장면이 없거나 시간이 유효하지 않으면 false입니다.
          * @note 이전 스텝의 접촉 정보는 지우고 이번 스텝의 결과로 바꿉니다.
          */

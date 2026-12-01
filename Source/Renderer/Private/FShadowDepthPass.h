@@ -72,6 +72,11 @@ namespace Renderer {
          */
         void AddCommands(const Renderer::FScenePrimitive& Primitive, Asset::UStaticMesh& Mesh, const Engine::FSceneViewFamily& Family, Core::TArray<Renderer::FMeshDrawCommand>& Commands, const Engine::FParticleMeshBatch* ParticleBatch) override;
 
+        /**
+         * @brief 지형 컴포넌트를 깊이 전용 지형 파이프라인으로 그림자 아틀라스에 그리는 명령을 추가합니다.
+         */
+        void AddLandscapeCommands(const Renderer::FScenePrimitive& Primitive, const Engine::FSceneViewFamily& Family, Core::TArray<Renderer::FMeshDrawCommand>& Commands) override;
+
     private:
 
         /**

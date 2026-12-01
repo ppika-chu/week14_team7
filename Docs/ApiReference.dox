@@ -228,6 +228,8 @@ JSON 문서와 파일 직렬화입니다.
 PhysX SDK 수명, 물리 장면·바디와 엔진 수학 타입 변환입니다.
 \defgroup Engine Engine
 월드, 액터, 컴포넌트, 장면 인터페이스와 직렬화입니다.
+\defgroup NavigationSystem NavigationSystem
+월드별 내비게이션 시스템 생성과 경로 탐색입니다.
 \defgroup Renderer Renderer
 Direct3D 11 렌더러 구현입니다.
 \defgroup Platform Platform
