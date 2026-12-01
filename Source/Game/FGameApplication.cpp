@@ -74,10 +74,18 @@ namespace Game {
                 return ReportFailure("Cannot resize the game viewport");
             }
 
-            mPlatform.GetInput().SetGameInputEnabled(true);
+            Core::FInput& Input{mPlatform.GetInput()};
+            Input.SetGameInputEnabled(true);
+
+            // PIE와 같은 규칙: 게임이 커서를 숨기면 포커스가 있는 동안 캡처하고, 커서를 보이면 캡처하지 않습니다.
+            if (Input.IsFocused() && !mGameClient.ShouldShowMouseCursor()) {
+                mPlatform.CaptureMouse(RECT{0, 0, static_cast<LONG>(mPlatform.GetWidth()), static_cast<LONG>(mPlatform.GetHeight())});
+            } else {
+                mPlatform.ReleaseMouseCapture();
+            }
 
             if (mEngine.GetWorld()->GetPlayState() == Engine::EWorldPlayState::Playing) {
-                mGameClient.ProcessInput(mPlatform.GetInput(), DeltaTime.GetBase());
+                mGameClient.ProcessInput(Input, DeltaTime.GetBase());
             }
 
             mEngine.Tick(DeltaTime, false);

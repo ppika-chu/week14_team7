@@ -82,6 +82,12 @@ namespace Engine {
         }
     }
 
+    bool Engine::FGameViewportClient::ShouldShowMouseCursor() const {
+        const Engine::UWorld* World{mEngine != nullptr ? mEngine->GetWorld(mWorld) : nullptr};
+
+        return World != nullptr && World->ShouldShowMouseCursor();
+    }
+
     /**
      * @brief 뷰포트 또는 패널의 현재 내용을 그립니다.
      */

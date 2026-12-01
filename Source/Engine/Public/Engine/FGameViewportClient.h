@@ -53,6 +53,14 @@ namespace Engine {
         void SetPhysicsBodiesView(bool Enabled, float LineThickness);
 
         /**
+         * @brief 연결된 월드가 커서를 보이길 원하는지 반환합니다. PIE와 독립 실행이 같은 규칙을 씁니다.
+         * @details false(기본값)면 게임 입력 포커스가 있는 동안 마우스를 캡처해 시점 조작에 씁니다.
+         *          true면 캡처하지 않고 커서를 보입니다(언리얼 bShowMouseCursor).
+         * @return 커서를 보여야 하면 true, 월드가 없거나 캡처 모드면 false입니다.
+         */
+        bool ShouldShowMouseCursor() const;
+
+        /**
          * @brief 게임 뷰포트가 연결된 월드에 프레임 입력을 전달합니다.
          * @param[in] Input 키·마우스 상태를 조회할 공통 입력입니다.
          * @param[in] DeltaTime 프레임에서 진행할 초 단위 시간입니다.

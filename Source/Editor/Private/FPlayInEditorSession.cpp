@@ -360,9 +360,15 @@ namespace Editor {
             }
         }
 
-        const bool Captured{Playing && (mPlayWindow != nullptr ? mPlayWindow->IsInputCaptured() : mViewport->IsPlayInputCaptured())};
+        const bool ShowCursor{Playing && mGameClient.ShouldShowMouseCursor()};
 
-        mInput->SetGameInputEnabled(Playing && (mPlayWindow != nullptr || AllowInput) && Captured);
+        if (mPlayWindow == nullptr) {
+            mViewport->SetPlayShowCursor(ShowCursor);
+        }
+
+        const bool Focused{Playing && (mPlayWindow != nullptr ? mPlayWindow->UpdateInputFocus(ShowCursor) : mViewport->IsPlayInputFocused())};
+
+        mInput->SetGameInputEnabled(Playing && (mPlayWindow != nullptr || AllowInput) && Focused);
 
         if (Playing) {
             mGameClient.ProcessInput(*mInput, DeltaTime);
