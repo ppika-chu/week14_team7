@@ -8,6 +8,8 @@
 #include "Engine/AActor.h"
 #include "Engine/UWorld.h"
 #include "Engine/AI/Navigation/UNavigationSystemBase.h"
+#include "Engine/Component/UNavMovementComponent.h"
+#include "CoreUObject/Reflection/Cast.h"
 
 #include <cmath>
 
@@ -96,6 +98,28 @@ namespace Engine {
         }
 
         mMoveVelocity = ToCorner.Normalized() * mMaxSpeed;
+
+        // 이동 컴포넌트에 직접 요청합니다(언리얼 FollowPathSegment → RequestPathMove). 스크립트 없이 엔진만으로 걷습니다.
+        // 요청은 이동 컴포넌트가 다음 갱신에 한 번 쓰고 지우므로 매 Tick 다시 넣습니다. 속력은 그쪽 최고 속력으로 제한됩니다.
+        if (Engine::UNavMovementComponent* Movement{FindNavMovement()}; Movement != nullptr) {
+            Movement->RequestDirectMove(mMoveVelocity, false);
+        }
+    }
+
+    Engine::UNavMovementComponent* Engine::UPathFollowingComponent::FindNavMovement() const {
+        const Engine::AActor* Owner{GetOwner()};
+
+        if (Owner == nullptr) {
+            return nullptr;
+        }
+
+        for (const auto& Component : Owner->GetComponents()) {
+            if (auto* Movement{CoreUObject::Cast<Engine::UNavMovementComponent>(Component.get())}) {
+                return Movement;
+            }
+        }
+
+        return nullptr;
     }
 
     bool Engine::UPathFollowingComponent::RequestMove(const Engine::FNavPathSharedPtr& Path, const Engine::FNavAgentProperties& Agent) {

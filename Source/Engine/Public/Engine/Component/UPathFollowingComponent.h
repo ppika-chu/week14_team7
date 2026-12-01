@@ -13,6 +13,8 @@
 
 namespace Engine {
 
+    class UNavMovementComponent;
+
     /**
      * @brief 경로 따라가기의 현재 상태입니다(언리얼 EPathFollowingStatus).
      */
@@ -34,7 +36,8 @@ namespace Engine {
 
     /**
      * @brief 내비 경로를 따라가는 속도를 만드는 컴포넌트입니다(언리얼 UPathFollowingComponent).
-     * @details 직접 움직이지 않고 원하는 속도만 계산합니다. 실제 이동은 그 속도를 읽는 쪽(이동 컴포넌트나 Lua 컨트롤러)이 맡습니다.
+     * @details 매 Tick 원하는 속도를 계산해 같은 액터의 이동 컴포넌트(UNavMovementComponent, 예: CharacterMovement)에 RequestDirectMove로 넘깁니다.
+     *          그래서 스크립트 없이 엔진만으로 걷습니다. 이동 컴포넌트가 없으면 속도만 계산하고 GetMoveVelocity로 읽어 갈 수 있습니다.
      *          매 Tick 다음 코너까지의 수평 방향 × 최대 속도를 구하고, 코너가 도착 반경 안에 들어오면 다음 코너로 넘어갑니다.
      *          예: 코너 (0,0) → (5,0) → (5,5), 반경 0.4m면 (4.7, 0)에서 두 번째 코너를 지나 (5,5) 방향으로 바뀝니다.
      */
@@ -130,6 +133,12 @@ namespace Engine {
         bool SetMaxSpeed(float Speed);
 
     private:
+        /**
+         * @brief 같은 액터에서 경로 요청을 받을 이동 컴포넌트를 찾습니다(언리얼 NavMovementInterface).
+         * @return 없으면 nullptr입니다.
+         */
+        Engine::UNavMovementComponent* FindNavMovement() const;
+
         /**
          * @brief 막혔을 때 지금 위치에서 같은 목적지까지 길을 한 번 다시 찾아 갈아탑니다.
          * @param[in] Location 지금 액터 위치입니다.
