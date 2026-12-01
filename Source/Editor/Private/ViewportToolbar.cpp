@@ -300,7 +300,7 @@ namespace Editor {
             Changed = ImGui::Checkbox("Grid", &Flags.mGrid) || Changed;
             Changed = ImGui::Checkbox("World Axes", &Flags.mAxes) || Changed;
             Changed = ImGui::Checkbox("Landscape Wireframe", &Flags.mLandscapeWireframe) || Changed;
-            Changed = ImGui::Checkbox("LOD Coloration", &Flags.mLODColoration) || Changed;
+            Changed = ImGui::Checkbox("LOD Coloration", &Flags.mLandscapeLODColoration) || Changed;
             Changed = ImGui::Checkbox("Navigation", &Flags.mNavigation) || Changed;
 
             ImGui::Separator();

@@ -202,8 +202,9 @@ namespace Engine {
 
         /**
          * @brief 하이트맵 파일의 Content 기준 경로입니다. 비어 있으면 테스트 하이트맵을 씁니다.
+         * @details 디테일 패널은 텍스처 선택 칸으로 그립니다(USkyDomeComponent의 Panorama와 같은 Meta). 선택한 텍스처 에셋(xxx.png.masset)은 Setter가 원본 xxx.png로 바꿔 저장합니다.
          */
-        UPROPERTY(Edit, Serialize, Category = "Landscape", Name = "Heightmap", Getter = GetHeightmapPath, Setter = SetHeightmapPath)
+        UPROPERTY(Edit, Serialize, Category = "Landscape", Name = "Heightmap", Meta = (AssetType = "Texture"), Getter = GetHeightmapPath, Setter = SetHeightmapPath)
         Core::FString mHeightmapPath{};
 
         /**
