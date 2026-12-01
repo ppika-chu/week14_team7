@@ -22,6 +22,7 @@ namespace PhysicsRuntime {
         Core::FStat DiscreteContactPairs{"physics", "Discrete pairs processed (step sum)"};
         Core::FStat DynamicBodies{"physics", "Dynamic bodies (last scene)", Core::EStatUnit::Count, Core::EStatMode::Gauge};
         Core::FStat StaticBodies{"physics", "Static bodies (last scene)", Core::EStatUnit::Count, Core::EStatMode::Gauge};
+        Core::FStat HeightFields{"physics", "Height fields (PxPhysics)", Core::EStatUnit::Count, Core::EStatMode::Gauge};
 
         Core::FStat SweepQueries{"physicsquery", "Sweep queries"};
         Core::FStat SweepQueryTime{"physicsquery", "Sweep query CPU", Core::EStatUnit::Milliseconds};

@@ -47,6 +47,8 @@
 #include "PhysicsRuntime/FPhysicsRuntime.h"
 #include "PhysicsRuntime/FPhysicsScene.h"
 #include "PhysicsRuntime/PhysicsStats.h"
+#include "Engine/ACharacter.h"
+#include "Engine/APlayerStart.h"
 
 #include <algorithm>
 #include <cmath>
@@ -775,6 +777,9 @@ namespace Engine {
             }
         }
 
+        // 액터 BeginPlay 전에 옮겨야 스크립트가 BeginPlay에서 저장하는 시작 위치도 PlayerStart가 됩니다.
+        RestartPlayer();
+
         const auto Handles{GetActorRefs()};
 
         for (const CoreUObject::TObjectRef<Engine::AActor> Handle : Handles) {
@@ -1042,6 +1047,37 @@ namespace Engine {
         }
 
         return true;
+    }
+
+    /**
+     * @brief 첫 ACharacter를 첫 APlayerStart의 위치·회전으로 옮깁니다.
+     */
+    void Engine::UWorld::RestartPlayer() {
+        if (mPersistentLevel == nullptr) {
+            return;
+        }
+
+        Engine::APlayerStart* Start{};
+        Engine::ACharacter* Character{};
+
+        for (const auto& Actor : mPersistentLevel->GetActors()) {
+            if (Actor->IsPendingDestroy()) {
+                continue;
+            }
+
+            Start = Start != nullptr ? Start : CoreUObject::Cast<Engine::APlayerStart>(Actor.get());
+            Character = Character != nullptr ? Character : CoreUObject::Cast<Engine::ACharacter>(Actor.get());
+        }
+
+        if (Start == nullptr || Character == nullptr) {
+            return;
+        }
+
+        const FTransform StartTransform{Start->GetActorTransform()};
+        FTransform Transform{Character->GetActorTransform()};
+        Transform.mLocation = StartTransform.mLocation;
+        Transform.mRotation = StartTransform.mRotation;
+        Character->SetActorTransform(Transform);
     }
 
     /**

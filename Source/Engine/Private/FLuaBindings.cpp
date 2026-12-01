@@ -8,9 +8,11 @@
 #include "CoreUObject/Reflection/FReflectionRegistry.h"
 #include "Engine/AActor.h"
 #include "Engine/APawn.h"
+#include "Engine/ACharacter.h"
 #include "Engine/Component/UActorComponent.h"
 #include "Engine/Component/UBillboardTextComponent.h"
 #include "Engine/Component/UCameraComponent.h"
+#include "Engine/Component/UCharacterMovementComponent.h"
 #include "Engine/Component/UPathFollowingComponent.h"
 #include "Engine/Component/UPrimitiveComponent.h"
 #include "Engine/Component/UProjectileMovementComponent.h"
@@ -300,6 +302,30 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         auto* Movement{CoreUObject::Cast<Engine::UVehicleMovementComponent>(&Ref.Resolve())};
         return Movement != nullptr && Movement->SetDriveInput(Throttle, Brake, Steering);
     };
+    // 캐릭터 이동(언리얼 UCharacterMovementComponent). 속도는 m/s입니다.
+    Component["GetVelocity"] = [](const FLuaComponentRef& Ref) -> sol::optional<FVector> {
+        auto* Movement{CoreUObject::Cast<Engine::UMovementComponent>(&Ref.Resolve())};
+        return Movement != nullptr ? sol::optional<FVector>{Movement->GetVelocity()} : sol::nullopt;
+    };
+    Component["StopMovementImmediately"] = [](const FLuaComponentRef& Ref) {
+        auto* Movement{CoreUObject::Cast<Engine::UMovementComponent>(&Ref.Resolve())};
+        if (Movement != nullptr) {
+            Movement->StopMovementImmediately();
+        }
+        return Movement != nullptr;
+    };
+    Component["IsFalling"] = [](const FLuaComponentRef& Ref) {
+        auto* Movement{CoreUObject::Cast<Engine::UCharacterMovementComponent>(&Ref.Resolve())};
+        return Movement != nullptr && Movement->GetMovementMode() == Engine::EMovementMode::Falling;
+    };
+    Component["GetMaxWalkSpeed"] = [](const FLuaComponentRef& Ref) -> sol::optional<float> {
+        auto* Movement{CoreUObject::Cast<Engine::UCharacterMovementComponent>(&Ref.Resolve())};
+        return Movement != nullptr ? sol::optional<float>{Movement->GetMaxWalkSpeed()} : sol::nullopt;
+    };
+    Component["SetMaxWalkSpeed"] = [](const FLuaComponentRef& Ref, float Speed) {
+        auto* Movement{CoreUObject::Cast<Engine::UCharacterMovementComponent>(&Ref.Resolve())};
+        return Movement != nullptr && Movement->SetMaxWalkSpeed(Speed);
+    };
     Component["ResetDrive"] = [](const FLuaComponentRef& Ref) {
         auto* Movement{CoreUObject::Cast<Engine::UVehicleMovementComponent>(&Ref.Resolve())};
         return Movement != nullptr && Movement->ResetDrive();
@@ -565,6 +591,16 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
 
         Pawn->AddMovementInput(WorldDirection, ScaleValue.value_or(1.0f));
     };
+    // 언리얼 ACharacter::Jump. 걷는 중일 때만 점프하고, 이미 공중이면 false를 돌려줍니다.
+    Actor["Jump"] = [](const FActorRef& Ref) {
+        auto* Character{CoreUObject::Cast<Engine::ACharacter>(&Ref.Resolve())};
+
+        if (Character == nullptr) {
+            throw sol::error{"Jump needs a Character actor"};
+        }
+
+        return Character->Jump();
+    };
     Actor["GetComponentByClass"] = [](const FActorRef& Ref, const Core::FString& ClassName) -> sol::optional<FLuaComponentRef> {
         const auto* Class{CoreUObject::FReflectionRegistry::FindClass(ClassName)};
         if (Class == nullptr || !Class->IsChildOf(Engine::UActorComponent::StaticClass())) {
@@ -634,6 +670,10 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     World["SetActiveCamera"] = [this](const FActorRef& Ref) {
         auto* Camera{static_cast<Engine::UCameraComponent*>(FindComponent(Ref.Resolve(), Engine::UCameraComponent::StaticClass()))};
         return Camera != nullptr && mWorld.SetActiveCamera(Camera);
+    };
+    // 언리얼 UGameplayStatics::OpenLevel. 요청만 저장하고 엔진이 콜백 밖에서 씬을 바꿉니다. 예: World.OpenScene("Maps/Dungeon.masset")
+    World["OpenScene"] = [this](const Core::FString& ScenePath) {
+        return mWorld.OpenScene(ScenePath);
     };
 
     Lua.new_enum<Core::EKey>("Key", {{"W", Core::EKey::W}, {"A", Core::EKey::A}, {"S", Core::EKey::S}, {"D", Core::EKey::D}, {"C", Core::EKey::C}, {"V", Core::EKey::V}, {"F", Core::EKey::F}, {"Q", Core::EKey::Q}, {"R", Core::EKey::R}, {"E", Core::EKey::E}, {"X", Core::EKey::X}, {"K", Core::EKey::K}, {"H", Core::EKey::H}, {"Z", Core::EKey::Z}, {"Space", Core::EKey::Space}, {"Backspace", Core::EKey::Backspace}, {"Delete", Core::EKey::Delete}, {"Shift", Core::EKey::Shift}, {"LeftShift", Core::EKey::LeftShift}, {"RightShift", Core::EKey::RightShift}, {"MouseLeft", Core::EKey::MouseLeft}, {"MouseRight", Core::EKey::MouseRight}});

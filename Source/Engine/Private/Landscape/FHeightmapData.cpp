@@ -276,6 +276,26 @@ namespace Engine {
         }
     }
 
+    Core::TArray<std::int16_t> BuildHeightFieldSamples(const FHeightmapData& Data, Int32 X0, Int32 Y0, Int32 Size) {
+        if (X0 < 0 || Y0 < 0 || Size < 2 || X0 + Size > Data.mWidth || Y0 + Size > Data.mHeight
+            || Data.mRaw.size() != static_cast<Index_t>(Data.mWidth) * static_cast<Index_t>(Data.mHeight)) {
+            return {};
+        }
+
+        Core::TArray<std::int16_t> Samples(static_cast<Index_t>(Size) * static_cast<Index_t>(Size));
+
+        for (Int32 R{}; R < Size; ++R) {
+            for (Int32 C{}; C < Size; ++C) {
+                const std::uint16_t Raw{Data.mRaw[static_cast<Index_t>(Y0 + R) * static_cast<Index_t>(Data.mWidth) + static_cast<Index_t>(X0 + C)]};
+
+                // 0 ~ 65535 → −32768 ~ 32767. MidValue가 로컬 높이 0이므로 위치 보정이 필요 없습니다.
+                Samples[static_cast<Index_t>(R) * static_cast<Index_t>(Size) + static_cast<Index_t>(C)] = static_cast<std::int16_t>(static_cast<Int32>(Raw) - 32768);
+            }
+        }
+
+        return Samples;
+    }
+
     FHeightmapData MakeTestHeightmap() {
         constexpr Int32 Size{129};         // 64 × 2 + 1 → 컴포넌트 2×2
         constexpr float Amplitude{4.0f};   // 언덕 높이(로컬, 스케일 1이면 m)

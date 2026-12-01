@@ -8,6 +8,8 @@
 #include "Core/Literals/UnitLiterals.h"
 #include "PhysicsRuntime/PhysicsConversion.h"
 
+#include <limits>
+
 using namespace Core::Literals;
 
 namespace PhysicsRuntime {
@@ -59,6 +61,76 @@ namespace PhysicsRuntime {
      */
     physx::PxQuat GetSphylBasis() {
         return physx::PxQuat{-(90_deg).GetBase(), physx::PxVec3{0.0f, 1.0f, 0.0f}};
+    }
+
+    /**
+     * @brief 캡슐·구 sweep 결과에서 접촉 법선 대신 실제로 맞은 면의 법선을 구합니다.
+     */
+    FVector FindGeomOpposingNormal(physx::PxGeometryType::Enum SweptType, const physx::PxSweepHit& Hit, const physx::PxVec3& TraceDirection) {
+        const physx::PxVec3 ContactNormal{Hit.normal};
+
+        if ((SweptType != physx::PxGeometryType::eCAPSULE && SweptType != physx::PxGeometryType::eSPHERE) || Hit.shape == nullptr || Hit.actor == nullptr) {
+            return ToFVector(ContactNormal);
+        }
+
+        const physx::PxTransform ShapePose{physx::PxShapeExt::getGlobalPose(*Hit.shape, *Hit.actor)};
+        const physx::PxGeometryHolder Geometry{Hit.shape->getGeometry()};
+
+        switch (Geometry.getType()) {
+        case physx::PxGeometryType::eBOX: {
+            // 모서리에 닿으면 접촉 법선에 두 면 이상의 성분이 섞입니다. 그중 이동 방향과 가장 반대인 면을 고릅니다.
+            // 예: 아래로 쓸다 윗면 모서리에 닿으면 접촉 법선 (0.92, 0, 0.38)에서 +X(내적 0)보다 +Z(내적 −1)를 고릅니다.
+            constexpr float KindaSmallNumber{1.0e-4f};
+            const physx::PxVec3 LocalNormal{ShapePose.q.rotateInv(ContactNormal)};
+            const physx::PxVec3 LocalDirection{ShapePose.q.rotateInv(TraceDirection)};
+            physx::PxVec3 BestNormal{LocalNormal};
+            float BestOpposingDot{std::numeric_limits<float>::max()};
+
+            for (physx::PxU32 Axis{}; Axis < 3; ++Axis) {
+                if (LocalNormal[Axis] > KindaSmallNumber && LocalDirection[Axis] < BestOpposingDot) {
+                    BestOpposingDot = LocalDirection[Axis];
+                    BestNormal = physx::PxVec3{0.0f};
+                    BestNormal[Axis] = 1.0f;
+                } else if (LocalNormal[Axis] < -KindaSmallNumber && -LocalDirection[Axis] < BestOpposingDot) {
+                    BestOpposingDot = -LocalDirection[Axis];
+                    BestNormal = physx::PxVec3{0.0f};
+                    BestNormal[Axis] = -1.0f;
+                }
+            }
+
+            return ToFVector(ShapePose.q.rotate(BestNormal));
+        }
+
+        case physx::PxGeometryType::eHEIGHTFIELD:
+        case physx::PxGeometryType::eTRIANGLEMESH: {
+            if (Hit.faceIndex == 0xFFFFFFFFu) {
+                break;
+            }
+
+            // 배율까지 반영한 월드 삼각형을 받아 법선을 구합니다. 감김 방향과 무관하도록 접촉 법선 쪽으로 맞춥니다.
+            physx::PxTriangle Triangle{};
+
+            if (Geometry.getType() == physx::PxGeometryType::eHEIGHTFIELD) {
+                physx::PxMeshQuery::getTriangle(Geometry.heightField(), ShapePose, Hit.faceIndex, Triangle);
+            } else {
+                physx::PxMeshQuery::getTriangle(Geometry.triangleMesh(), ShapePose, Hit.faceIndex, Triangle);
+            }
+
+            physx::PxVec3 FaceNormal{};
+            Triangle.normal(FaceNormal);
+
+            if (!FaceNormal.isFinite() || FaceNormal.magnitudeSquared() < 0.5f) {
+                break;
+            }
+
+            return ToFVector(FaceNormal.dot(ContactNormal) < 0.0f ? -FaceNormal : FaceNormal);
+        }
+
+        default:
+            break;
+        }
+
+        return ToFVector(ContactNormal);
     }
 
 }
