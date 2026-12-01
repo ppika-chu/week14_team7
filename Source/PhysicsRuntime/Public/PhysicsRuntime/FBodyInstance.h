@@ -282,6 +282,19 @@ namespace PhysicsRuntime {
         bool Sweep(const FVector& Delta, PhysicsRuntime::FBodySweepHit& OutHit, const PhysicsRuntime::FIgnoreBodyPredicate& ShouldIgnore = {}, const FVector& StartOffset = {}) const;
 
         /**
+         * @brief 바디 형상 대신, 바디 위치에 세운 Z축 캡슐을 Delta만큼 쓸어 처음 막히는 바디를 찾습니다.
+         * @details 캐릭터 바닥 찾기처럼 크기를 줄인 캡슐로 쓸 때 씁니다(언리얼 FloorSweepTest).
+         * @param[in] Delta 이동할 월드 변위(m)입니다.
+         * @param[in] Radius 캡슐 반지름(m)이며, 0보다 커야 합니다.
+         * @param[in] HalfHeight 반구까지 포함한 캡슐 반키(m)입니다. Radius보다 작으면 Radius로 올립니다.
+         * @param[out] OutHit 막힌 지점의 정보이며, 막히지 않으면 바꾸지 않습니다.
+         * @param[in] ShouldIgnore true를 반환한 바디는 무시합니다. 비어 있으면 자기 강체만 무시합니다.
+         * @return 응답이 Block인 바디에 막혔으면 true입니다.
+         * @note 충돌 응답 합치기와 시작부터 겹친 바디 처리는 Sweep과 같습니다.
+         */
+        bool SweepCapsule(const FVector& Delta, Core::FLength Radius, Core::FLength HalfHeight, PhysicsRuntime::FBodySweepHit& OutHit, const PhysicsRuntime::FIgnoreBodyPredicate& ShouldIgnore = {}) const;
+
+        /**
          * @brief PhysX 강체에서 그 강체를 만든 바디 인스턴스를 찾습니다.
          * @param[in] Actor 조회할 PhysX 강체입니다.
          * @return 바디 인스턴스의 비소유 주소이며, userData가 비어 있으면 nullptr입니다.

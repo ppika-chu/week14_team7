@@ -681,6 +681,32 @@ namespace PhysicsRuntime {
     }
 
     /**
+     * @brief 바디 형상 대신, 바디 위치에 세운 Z축 캡슐을 Delta만큼 쓸어 처음 막히는 바디를 찾습니다.
+     */
+    bool PhysicsRuntime::FBodyInstance::SweepCapsule(const FVector& Delta, Core::FLength Radius, Core::FLength HalfHeight, PhysicsRuntime::FBodySweepHit& OutHit, const PhysicsRuntime::FIgnoreBodyPredicate& ShouldIgnore) const {
+        if (mActor == nullptr || mScene == nullptr || mScene->GetScene() == nullptr || !IsQueryCollisionEnabled() || !Delta.IsFinite() || !Radius.IsFinite() || !HalfHeight.IsFinite() || Radius <= 0_m) {
+            return false;
+        }
+
+        if (Delta.Length() <= 1.0e-6f) {
+            return false;
+        }
+
+        const Core::FScopedStatTimer StatTimer{PhysicsRuntime::PhysicsStats::SweepQueryTime};
+        PhysicsRuntime::PhysicsStats::SweepQueries.Add();
+
+        // PhysX 캡슐은 로컬 X축이고 halfHeight는 반구를 뺀 선분 반길이입니다.
+        const float CapsuleRadius{Radius.GetBase()};
+        const physx::PxCapsuleGeometry Capsule{CapsuleRadius, std::max(0.0f, HalfHeight.GetBase() - CapsuleRadius)};
+        const physx::PxTransform StartPose{mActor->getGlobalPose().p, PhysicsRuntime::GetSphylBasis()};
+        bool Found{};
+
+        SweepGeometryClosest(*this, *mScene->GetScene(), Capsule, StartPose, Delta, OutHit, Found, ShouldIgnore);
+
+        return Found;
+    }
+
+    /**
      * @brief 바디를 만들 때 동적 강체로 시뮬레이션할지 여부를 반환합니다.
      */
     bool PhysicsRuntime::FBodyInstance::ShouldSimulatePhysics() const {
