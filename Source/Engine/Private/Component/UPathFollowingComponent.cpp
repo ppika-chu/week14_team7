@@ -63,8 +63,17 @@ namespace Engine {
         const FVector Location{Owner->GetActorLocation()};
         FVector ToCorner{Planar(Points[mNextPathIndex] - Location)};
 
+        // 경로 점은 바닥 높이이고 액터 위치는 캡슐 중심이라, 발 높이(중심 − 키의 절반)와 비교합니다.
+        // 높이 차가 캡슐 반높이 이내여야 도착입니다(언리얼 HasReachedInternal의 AgentHalfHeight 검사).
+        // 예: 키 1.8m면 반높이 0.9m. 다리 아래에서 위층 코너와 수평으로 겹쳐도 높이 차가 3m면 도착이 아닙니다.
+        const float HalfHeight{mAgent.mAgentHeight * 0.5f};
+        const float FootZ{Location.z - HalfHeight};
+        const auto IsHeightReached{[&Points, this, FootZ, HalfHeight] {
+            return std::abs(Points[mNextPathIndex].z - FootZ) <= HalfHeight;
+        }};
+
         // 도착 반경 안의 코너는 지나갑니다. 마지막 코너에 도착하면 성공입니다.
-        while (ToCorner.Length() <= mAcceptanceRadius) {
+        while (ToCorner.Length() <= mAcceptanceRadius && IsHeightReached()) {
             if (++mNextPathIndex >= Points.size()) {
                 Finish(Engine::EPathFollowingResult::Success);
 
