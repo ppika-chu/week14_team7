@@ -40,6 +40,9 @@ void NavigationSystem::FNavigationSystem::CleanUp()
 	mPolyMesh = nullptr;
 	rcFreePolyMeshDetail(mPolyDetail);
 	mPolyDetail = nullptr;
+
+	dtFreeNavMesh(mNavMesh);
+	mNavMesh = nullptr;
 }
 
 Engine::FPathFindingResult NavigationSystem::FNavigationSystem::FindPathSync
@@ -82,6 +85,10 @@ bool NavigationSystem::FNavigationSystem::BuildNavMesh(const Engine::FNavAgentPr
 	mPolyDetail = rcAllocPolyMeshDetail();
 	if (mPolyDetail == nullptr) return false;
 
+	dtFreeNavMesh(mNavMesh);
+	mNavMesh = dtAllocNavMesh();
+	if (mNavMesh == nullptr) return false;
+
 	Core::TArray<float> Verts{};
 	Core::TArray<Int32> Tris{};
 	rcConfig Config{};
@@ -90,6 +97,7 @@ bool NavigationSystem::FNavigationSystem::BuildNavMesh(const Engine::FNavAgentPr
 	if (!BuildRcConfig(mBuildSettings, Agent, Verts, Config)) return false;		// m - > Recast 설정
 	if (!BuildCompactHeightfield(Config, Verts, Tris, *mCompact)) return false;	// 삼각형을 복셀 규격으로 굽기
 	if (!BuildPolyMesh(Config, *mCompact, *mPolyMesh, *mPolyDetail)) return false;	// 복셀을 볼록다각형으로 쪼개기
+	if (!BuildDetourNavMesh(Config, *mPolyMesh, *mPolyDetail, *mNavMesh)) return false;	// Recast -> Detour 형식으로 옮기기
 
 	mNavMeshBuilt = true;
 	return true;

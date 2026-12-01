@@ -8,6 +8,8 @@
 #include "recastnavigation/Recast.h"
 #include "Engine/AI/Navigation/FNavAgentProperties.h"
 #include "Core/Types.h"
+#include "recastnavigation/DetourNavMesh.h"
+#include "recastnavigation/DetourNavMeshBuilder.h"
 
 namespace NavigationSystem {
     struct FNavMeshBuildSettings {
@@ -32,4 +34,8 @@ namespace NavigationSystem {
         rcPolyMesh& OutPolyMesh,
         rcPolyMeshDetail& OutDetailMesh);
 
+    bool BuildDetourNavMesh(const rcConfig& Config,
+        rcPolyMesh& PolyMesh,
+        const rcPolyMeshDetail& DetailMesh,
+        dtNavMesh& OutNavMesh);
 }

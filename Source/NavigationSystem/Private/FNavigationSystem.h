@@ -36,5 +36,6 @@ namespace NavigationSystem {
 
         rcPolyMesh* mPolyMesh = nullptr;
         rcPolyMeshDetail* mPolyDetail = nullptr;
+        dtNavMesh* mNavMesh = nullptr;
     };
 }

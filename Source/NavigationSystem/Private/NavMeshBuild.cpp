@@ -168,3 +168,69 @@ bool NavigationSystem::BuildPolyMesh(const rcConfig& Config,
 
     return true;
 }
+
+bool NavigationSystem::BuildDetourNavMesh(const rcConfig& Config,
+    rcPolyMesh& PolyMesh,
+    const rcPolyMeshDetail& DetailMesh,
+    dtNavMesh& OutNavMesh) {
+
+    // Recast → Detour 로 변환하기
+
+    // 1. 플래그 채우기
+    for (int i = 0; i < PolyMesh.npolys; ++i) {
+        PolyMesh.flags[i] = 1;
+    }
+
+    // 2. dtNavMeshCreateParmas 채우기
+    dtNavMeshCreateParams Params = {};
+    // 다각형
+    Params.verts = PolyMesh.verts;
+    Params.vertCount = PolyMesh.nverts;
+    Params.polys = PolyMesh.polys;
+    Params.polyFlags = PolyMesh.flags;
+    Params.polyAreas = PolyMesh.areas;
+    Params.polyCount = PolyMesh.npolys;
+    Params.nvp = PolyMesh.nvp;
+
+
+    // 디테일
+    Params.detailMeshes = DetailMesh.meshes;
+    Params.detailVerts = DetailMesh.verts;
+    Params.detailVertsCount = DetailMesh.nverts;
+    Params.detailTris = DetailMesh.tris;
+    Params.detailTriCount = DetailMesh.ntris;
+
+    // 타일좌표
+    rcVcopy(Params.bmin, PolyMesh.bmin);
+    rcVcopy(Params.bmax, PolyMesh.bmax);
+    Params.cs = PolyMesh.cs;
+    Params.ch = PolyMesh.ch;
+    Params.buildBvTree = true;
+
+    // 에이전트 치수 (미터로 되돌리기)
+    Params.walkableHeight = Config.walkableHeight * Config.ch;
+    Params.walkableRadius = Config.walkableRadius * Config.cs;
+    Params.walkableClimb = Config.walkableClimb * Config.ch;
+
+
+
+    // 3. 바이트 덩어리 만들기
+    unsigned char* Data{};
+    int DataSize{};
+
+    if (!dtCreateNavMeshData(&Params, &Data, &DataSize)) {
+        return false;
+    }
+
+    // 4. 꽂기 
+    const dtStatus Status{ OutNavMesh.init(Data, DataSize, DT_TILE_FREE_DATA) };
+
+    if (dtStatusFailed(Status)) {
+        dtFree(Data);
+
+        return false;
+    }
+
+    return true;
+
+}
