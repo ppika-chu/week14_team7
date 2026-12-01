@@ -1,6 +1,7 @@
 /**
  * @file UCharacterMovementComponent.cpp
- * @brief Falling 모드(중력, 평균 속도 적분, sweep 착지, 미끄러짐과 slope boosting 방지)를 구현합니다.
+ * @brief Falling 모드(중력, 평균 속도 적분, sweep 착지, 미끄러짐과 slope boosting 방지)와
+ *        Walking 모드(가속·제동, 경사에 맞춘 이동, 바닥 찾기와 바닥 간격 유지)를 구현합니다.
  * @ingroup Engine
  */
 
@@ -9,6 +10,10 @@
 #include "Engine/Component/USceneComponent.h"
 #include "Engine/AActor.h"
 #include "Engine/UWorld.h"
+#include "Engine/Component/UPrimitiveComponent.h"
+#include "Engine/Component/UCapsuleComponent.h"
+#include "CoreUObject/Reflection/Cast.h"
+#include "PhysicsRuntime/FBodyInstance.h"
 #include "PhysicsRuntime/FPhysicsRuntime.h"
 
 #include <algorithm>
@@ -40,10 +45,12 @@ namespace Engine {
     void UCharacterMovementComponent::Tick(float DeltaTime) {
         Engine::UPawnMovementComponent::Tick(DeltaTime);
 
-        // 입력은 매 틱 꺼내야 쌓이지 않습니다. 경로 요청은 C2-2(Walking)에서 씁니다.
+        // 입력과 경로 요청은 매 틱 한 번 꺼내 쓰고 지웁니다.
         FVector Input{ConsumeInputVector()};
         Input.z = 0.0f;
         Input = ClampHorizontal(Input, 1.0f);
+        const bool HasRequest{HasRequestedVelocity()};
+        const FVector Request{HasRequest ? GetRequestedVelocity() : FVector{}};
         ClearRequestedVelocity();
 
         if (GetUpdatedComponent() == nullptr || !(DeltaTime > 0.0f)) {
@@ -56,9 +63,200 @@ namespace Engine {
             break;
 
         case Engine::EMovementMode::Walking:
-            // C2-2에서 PhysWalking을 채웁니다. 지금은 착지한 자리에 멈춥니다.
-            SetVelocity({});
+            PhysWalking(DeltaTime, Input, HasRequest, Request);
             break;
+        }
+    }
+
+    void UCharacterMovementComponent::CalcWalkingVelocity(float DeltaTime, const FVector& InputDirection, bool HasRequest, const FVector& Request) {
+        FVector Velocity{GetVelocity()};
+        Velocity.z = 0.0f;
+
+        const FVector Acceleration{InputDirection * mMaxAcceleration};
+        const bool ZeroAcceleration{Acceleration.IsNearlyZero()};
+
+        // 경로 요청: 요청 속도(최고 속력으로 제한)로 최대 가속도만큼 다가갑니다(언리얼 ApplyRequestedMove, bRequestedMoveUseAcceleration).
+        FVector RequestAcceleration{};
+        float RequestSpeed{};
+
+        if (HasRequest) {
+            FVector Target{ClampHorizontal(FVector{Request.x, Request.y, 0.0f}, mMaxWalkSpeed)};
+            RequestSpeed = std::sqrt(Target.x * Target.x + Target.y * Target.y);
+            RequestAcceleration = ClampHorizontal((Target - Velocity) * (1.0f / DeltaTime), mMaxAcceleration);
+        }
+
+        const bool ZeroRequest{RequestAcceleration.IsNearlyZero()};
+        const float Speed{std::sqrt(Velocity.x * Velocity.x + Velocity.y * Velocity.y)};
+
+        // 입력도 요청도 없거나 최고 속력을 넘으면 제동합니다(언리얼 CalcVelocity, ApplyVelocityBraking).
+        if ((ZeroAcceleration && ZeroRequest) || Speed > mMaxWalkSpeed) {
+            const FVector OldVelocity{Velocity};
+            const float Friction{mGroundFriction * mBrakingFrictionFactor};
+            const FVector Direction{Speed > 0.0f ? Velocity * (1.0f / Speed) : FVector{}};
+            const FVector ReverseAcceleration{Direction * -mBrakingDecelerationWalking};
+            float Remaining{DeltaTime};
+
+            // 낮은 프레임률에서도 같은 결과가 나도록 1/33 s(언리얼 BrakingSubStepTime 기본값) 단위로 나눠 계산합니다.
+            constexpr float MaxTimeStep{1.0f / 33.0f};
+
+            while (Remaining > 1.0e-6f) {
+                const float Step{Remaining > MaxTimeStep ? std::min(MaxTimeStep, Remaining * 0.5f) : Remaining};
+                Remaining -= Step;
+                Velocity = Velocity + (Velocity * -Friction + ReverseAcceleration) * Step;
+
+                // 방향이 뒤집히면 멈춘 것입니다.
+                if (Velocity.Dot(OldVelocity) <= 0.0f) {
+                    Velocity = FVector{};
+                    break;
+                }
+            }
+
+            if (ZeroAcceleration && ZeroRequest && Velocity.LengthSquared() < 1.0e-4f) {
+                Velocity = FVector{};
+            }
+        }
+
+        // 입력 가속(방향 전환 마찰은 나중에 넣습니다).
+        if (!ZeroAcceleration) {
+            Velocity = ClampHorizontal(Velocity + Acceleration * DeltaTime, mMaxWalkSpeed);
+        }
+
+        if (!ZeroRequest) {
+            Velocity = ClampHorizontal(Velocity + RequestAcceleration * DeltaTime, std::max(RequestSpeed, ZeroAcceleration ? 0.0f : mMaxWalkSpeed));
+        }
+
+        Velocity.z = 0.0f;
+        SetVelocity(Velocity);
+    }
+
+    FVector UCharacterMovementComponent::ComputeGroundMovementDelta(const FVector& Delta, const FVector& FloorNormal) const {
+        // 수평 이동량은 그대로 두고, 이동한 점이 면 위에 있도록 Z만 맞춥니다: n·Δ = 0 → Δz = −(n_x Δx + n_y Δy) / n_z (언리얼 ComputeGroundMovementDelta).
+        if (FloorNormal.z < 1.0f - KindaSmallNumber && FloorNormal.z >= mWalkableFloorZ) {
+            return FVector{Delta.x, Delta.y, -(FloorNormal.x * Delta.x + FloorNormal.y * Delta.y) / FloorNormal.z};
+        }
+
+        return Delta;
+    }
+
+    bool UCharacterMovementComponent::IsWithinEdgeTolerance(const FVector& CapsuleLocation, const FVector& TestImpactPoint, float CapsuleRadius) const {
+        const float DeltaX{TestImpactPoint.x - CapsuleLocation.x};
+        const float DeltaY{TestImpactPoint.y - CapsuleLocation.y};
+        const float ReducedRadius{std::max(SweepEdgeRejectDistance + KindaSmallNumber, CapsuleRadius - SweepEdgeRejectDistance)};
+
+        return DeltaX * DeltaX + DeltaY * DeltaY < ReducedRadius * ReducedRadius;
+    }
+
+    bool UCharacterMovementComponent::FindFloor(float& OutFloorDistance, FVector& OutFloorNormal) const {
+        const auto* Capsule{CoreUObject::Cast<Engine::UCapsuleComponent>(static_cast<const CoreUObject::UObject*>(GetUpdatedPrimitive()))};
+
+        if (Capsule == nullptr || !Capsule->GetBodyInstance().IsValidBodyInstance()) {
+            return false;
+        }
+
+        const PhysicsRuntime::FBodyInstance& Body{Capsule->GetBodyInstance()};
+        const Engine::AActor* Owner{GetOwner()};
+        const PhysicsRuntime::FIgnoreBodyPredicate IgnoreOwn{[Owner](const PhysicsRuntime::FBodyInstance& Other) {
+            const Engine::UPrimitiveComponent* Component{Other.GetOwnerComponent()};
+            return Component != nullptr && Component->GetOwner() == Owner;
+        }};
+
+        const FVector CapsuleLocation{Capsule->GetTransform().mLocation};
+        const float PawnRadius{Capsule->GetScaledCapsuleRadius().GetBase()};
+        const float PawnHalfHeight{Capsule->GetScaledCapsuleHalfHeight().GetBase()};
+
+        // 걷는 중에는 아래로 max(2.4 cm, 계단 높이 + 2.4 cm)까지 봅니다(언리얼 FindFloor).
+        const float SweepDistance{std::max(MaxFloorDist, mMaxStepHeight + MaxFloorDist)};
+
+        // 1. 시작부터 바닥면에 걸리지 않도록 키를 줄인 캡슐을, 줄인 만큼 더 길게 씁니다(언리얼 ComputeFloorDist).
+        constexpr float ShrinkScale{0.9f};
+        constexpr float ShrinkScaleOverlap{0.1f};
+        float ShrinkHeight{(PawnHalfHeight - PawnRadius) * (1.0f - ShrinkScale)};
+        float TraceDistance{SweepDistance + ShrinkHeight};
+        float SweepRadius{PawnRadius};
+        PhysicsRuntime::FBodySweepHit Hit{};
+
+        if (!Body.SweepCapsule(FVector{0.0f, 0.0f, -TraceDistance}, Core::FLength::FromBase(SweepRadius), Core::FLength::FromBase(PawnHalfHeight - ShrinkHeight), Hit, IgnoreOwn)) {
+            return false;
+        }
+
+        // 2. 충돌점이 캡슐 가장자리(반경 − 0.15 cm 밖)면 옆 물체나 모서리 끝을 스친 것입니다.
+        //    반경을 0.15 cm 줄이고 키를 더 줄인 캡슐로 다시 씁니다. 예: 반경 0.4 m 캡슐이 모서리를 0.399 m 지나면, 0.3985 m 캡슐은 모서리를 비켜 갑니다.
+        if (Hit.mStartPenetrating || !IsWithinEdgeTolerance(CapsuleLocation, Hit.mImpactPoint, SweepRadius)) {
+            SweepRadius = std::max(0.0f, SweepRadius - SweepEdgeRejectDistance - KindaSmallNumber);
+
+            if (SweepRadius > KindaSmallNumber) {
+                ShrinkHeight = (PawnHalfHeight - PawnRadius) * (1.0f - ShrinkScaleOverlap);
+                TraceDistance = SweepDistance + ShrinkHeight;
+                const float HalfHeight{std::max(PawnHalfHeight - ShrinkHeight, SweepRadius)};
+                Hit = {};
+
+                if (!Body.SweepCapsule(FVector{0.0f, 0.0f, -TraceDistance}, Core::FLength::FromBase(SweepRadius), Core::FLength::FromBase(HalfHeight), Hit, IgnoreOwn)) {
+                    return false;
+                }
+            }
+        }
+
+        // 3. 면 법선으로 걸을 수 있는지 보고, 줄인 키만큼 뺀 거리가 쓸어 본 거리 이내면 바닥입니다.
+        //    음수 거리는 바닥에 살짝 파묻힌 것이며, 간격 맞추기에서 위로 빠져나옵니다.
+        if (Hit.mImpactNormal.z < KindaSmallNumber || Hit.mImpactNormal.z < mWalkableFloorZ) {
+            return false;
+        }
+
+        // 시작부터 겹친 경우 언리얼은 바닥으로 치지 않고 겹침 풀기(ResolvePenetration)를 따로 합니다.
+        // 겹침 풀기는 아직 없으므로 이전처럼 거리 0인 바닥으로 둡니다.
+        const float MaxPenetrationAdjust{std::max(MaxFloorDist, PawnRadius)};
+        const float FloorDistance{Hit.mStartPenetrating ? 0.0f : std::max(-MaxPenetrationAdjust, Hit.mDistance.GetBase() - ShrinkHeight)};
+
+        if (FloorDistance > SweepDistance) {
+            return false;
+        }
+
+        OutFloorDistance = FloorDistance;
+        OutFloorNormal = Hit.mImpactNormal;
+
+        return true;
+    }
+
+    void UCharacterMovementComponent::PhysWalking(float DeltaTime, const FVector& InputDirection, bool HasRequest, const FVector& Request) {
+        Engine::USceneComponent* Component{GetUpdatedComponent()};
+        const FQuat Rotation{Component->GetTransform().mRotation};
+
+        // 1. 입력·요청으로 수평 속도를 바꿉니다(가속, 제동 + 제동 마찰).
+        CalcWalkingVelocity(DeltaTime, InputDirection, HasRequest, Request);
+        const FVector Delta{GetVelocity() * DeltaTime};
+
+        // 2~3. 수평 이동을 지금 바닥의 경사에 맞추고 sweep으로 옮깁니다(언리얼 MoveAlongFloor).
+        if (!Delta.IsNearlyZero()) {
+            Engine::FHitResult Hit{};
+            SafeMoveUpdatedComponent(ComputeGroundMovementDelta(Delta, mCurrentFloorNormal), Rotation, true, Hit);
+
+            // 더 가파르지만 걸을 수 있는 면에 막히면, 남은 이동을 그 면의 경사로 다시 맞춰 이어 갑니다.
+            if (Hit.mBlockingHit && IsWalkable(Hit) && Hit.mTime < 1.0f) {
+                const FVector Remaining{Delta * (1.0f - Hit.mTime)};
+                Engine::FHitResult RampHit{};
+                SafeMoveUpdatedComponent(ComputeGroundMovementDelta(Remaining, Hit.mImpactNormal), Rotation, true, RampHit);
+            }
+            // 걸을 수 없는 면(벽, 가파른 사면)에 막히는 경우의 미끄러짐과 턱 넘기는 C2-3에서 다룹니다.
+        }
+
+        // 4. 바닥을 찾아 2.15 cm 간격을 유지합니다. 못 찾으면 Falling입니다.
+        float FloorDistance{};
+        FVector FloorNormal{};
+
+        if (!FindFloor(FloorDistance, FloorNormal)) {
+            mCurrentFloorNormal = FVector{0.0f, 0.0f, 1.0f};
+            SetMovementMode(Engine::EMovementMode::Falling);
+
+            return;
+        }
+
+        mCurrentFloorNormal = FloorNormal;
+
+        // 언리얼 AdjustFloorHeight: 1.9 ~ 2.4 cm 범위를 벗어날 때만 평균 2.15 cm로 맞춥니다.
+        if (FloorDistance < MinFloorDist || FloorDistance > MaxFloorDist) {
+            Engine::FHitResult AdjustHit{};
+            const float Average{(MinFloorDist + MaxFloorDist) * 0.5f};
+            SafeMoveUpdatedComponent(FVector{0.0f, 0.0f, Average - FloorDistance}, Rotation, true, AdjustHit);
         }
     }
 
@@ -90,7 +288,7 @@ namespace Engine {
             return false;
         }
 
-        // 수직 면은 절대 걷지 않습니다(언리얼 :6993). 그다음 경사 문턱값과 비교합니다(:7018).
+        // 수직 면은 절대 걷지 않습니다. 그다음 경사 문턱값과 비교합니다(언리얼 IsWalkable).
         return Hit.mImpactNormal.z >= KindaSmallNumber && Hit.mImpactNormal.z >= mWalkableFloorZ;
     }
 
@@ -114,7 +312,7 @@ namespace Engine {
         Velocity = ClampHorizontal(Velocity, mMaxWalkSpeed);
         Velocity.z = std::max(Velocity.z, -mTerminalVelocity);
 
-        // 3. 평균 속도로 이동량을 정합니다(언리얼 :5019). 등가속도에서는 정확한 낙하 거리와 같습니다.
+        // 3. 평균 속도로 이동량을 정합니다(언리얼 PhysFalling). 등가속도에서는 정확한 낙하 거리와 같습니다.
         const FVector Delta{(OldVelocity + Velocity) * (0.5f * DeltaTime)};
 
         // 4. sweep으로 옮깁니다. 막히면 Hit에 시각(mTime)과 면 노멀이 들어옵니다.
@@ -127,10 +325,11 @@ namespace Engine {
             return;
         }
 
-        // 5-a. 걸을 수 있는 면이면 착지합니다. 남은 시간 (1 − mTime)·dt는 C2-2의 Walking이 쓸 몫입니다.
+        // 5-a. 걸을 수 있는 면이면 착지합니다. 그 면을 다음 Walking 틱의 바닥으로 씁니다.
         if (IsWalkable(Hit)) {
             Velocity.z = 0.0f;
             SetVelocity(Velocity);
+            mCurrentFloorNormal = Hit.mImpactNormal;
             SetMovementMode(Engine::EMovementMode::Walking);
 
             return;
@@ -141,7 +340,7 @@ namespace Engine {
         const float RemainingTime{Remaining * DeltaTime};
         const FVector Slide{ComputeSlideVector(Delta, Remaining, Hit.mNormal)};
 
-        // 다음 프레임 속도는 계산한 미끄러짐 이동량 ÷ 남은 시간입니다(언리얼 :5122-5136).
+        // 다음 프레임 속도는 계산한 미끄러짐 이동량 ÷ 남은 시간입니다(언리얼 PhysFalling).
         // 실제 이동량으로 정하면 1 cm 물러나기 때문에 속도가 매 프레임 깎여 사면에서 쌓이지 않습니다.
         // 남은 시간이 거의 없으면(프레임 끝에서 막힘) 속도를 면 위로 투영해 씁니다.
         FVector NewVelocity{};
@@ -152,7 +351,7 @@ namespace Engine {
             NewVelocity = Velocity - Hit.mNormal * Velocity.Dot(Hit.mNormal);
         }
 
-        // 원래 이동과 같은 쪽으로 미끄러질 때만 옮깁니다(언리얼 :5139 (Delta | Adjusted) > 0).
+        // 원래 이동과 같은 쪽으로 미끄러질 때만 옮깁니다(언리얼 PhysFalling의 (Delta | Adjusted) > 0).
         if (!Slide.IsNearlyZero() && Slide.Dot(Delta) > 0.0f) {
             Engine::FHitResult SlideHit{};
             SafeMoveUpdatedComponent(Slide, Rotation, true, SlideHit);
@@ -160,6 +359,7 @@ namespace Engine {
             // 미끄러지다 걸을 수 있는 면에 닿으면 착지합니다.
             if (SlideHit.mBlockingHit && IsWalkable(SlideHit)) {
                 NewVelocity.z = 0.0f;
+                mCurrentFloorNormal = SlideHit.mImpactNormal;
                 SetVelocity(NewVelocity);
                 SetMovementMode(Engine::EMovementMode::Walking);
 

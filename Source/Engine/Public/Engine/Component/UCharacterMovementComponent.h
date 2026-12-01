@@ -4,9 +4,10 @@
  * @ingroup Engine
  * 규약
  * - 모드는 Walking과 Falling 두 개입니다. 걸을 수 있는 바닥이면 Walking, 아니면 Falling입니다.
- * - 걸을 수 있는 바닥: 부딪힌 면의 노멀 Z ≥ mWalkableFloorZ = cos(mWalkableFloorAngle)(언리얼 IsWalkable, CharacterMovementComponent.cpp:6983).
+ * - 걸을 수 있는 바닥: 부딪힌 면의 노멀 Z ≥ mWalkableFloorZ = cos(mWalkableFloorAngle)(언리얼 IsWalkable).
  * - 설정값은 언리얼 기본값을 m 단위로 옮겼습니다(600 cm/s → 6 m/s, 2048 cm/s² → 20.48 m/s²).
- * - C2-1에서는 Falling만 동작합니다. Walking은 C2-2에서 채웁니다(지금은 제자리에 멈춥니다).
+ * - Walking: 수평 이동량은 유지하고 Z만 바닥 경사에 맞추며(언리얼 bMaintainHorizontalGroundVelocity), 매 틱 바닥을 찾아 1.9 ~ 2.4 cm 간격을 유지합니다.
+ *   바닥을 못 찾으면 Falling으로 바꿉니다. 걸을 수 없는 면에 막혔을 때의 미끄러짐과 턱 넘기는 C2-3에서 다룹니다.
  */
 
 #pragma once
@@ -60,14 +61,14 @@ namespace Engine {
         float GetWalkableFloorAngle() const;
 
         /**
-         * @brief 걸을 수 있는 최대 경사(도)를 정하고 mWalkableFloorZ = cos(각도)를 함께 계산합니다(언리얼 :7026).
+         * @brief 걸을 수 있는 최대 경사(도)를 정하고 mWalkableFloorZ = cos(각도)를 함께 계산합니다(언리얼 SetWalkableFloorAngle).
          * @param[in] Angle 0 ~ 90도입니다. 범위를 벗어나면 잘라 냅니다.
          * @return 값이 유한하면 true입니다.
          */
         bool SetWalkableFloorAngle(float Angle);
 
         /**
-         * @brief 부딪힌 면이 걸을 수 있는 바닥인지 판정합니다(언리얼 IsWalkable :6983).
+         * @brief 부딪힌 면이 걸을 수 있는 바닥인지 판정합니다(언리얼 IsWalkable).
          * @param[in] Hit sweep 결과입니다.
          * @return 막혔고, 시작부터 겹치지 않았고, 면 노멀 Z가 mWalkableFloorZ 이상이면 true입니다.
          */
@@ -75,14 +76,57 @@ namespace Engine {
 
     private:
         /**
-         * @brief Falling 한 프레임: 공중 입력과 중력으로 속도를 바꾸고 평균 속도로 sweep 이동합니다(언리얼 PhysFalling :4887).
+         * @brief Walking 한 프레임: 속도 계산 → 경사에 맞춘 sweep 이동 → 바닥 찾기와 간격 유지 또는 Falling 전환(언리얼 PhysWalking).
+         * @param[in] DeltaTime 초 단위 시간 간격입니다.
+         * @param[in] InputDirection 길이 1 이하로 제한한 수평 입력 방향입니다.
+         * @param[in] HasRequest 이번 틱에 경로 요청이 있는지입니다.
+         * @param[in] Request 경로 요청 속도(m/s)입니다.
+         */
+        void PhysWalking(float DeltaTime, const FVector& InputDirection, bool HasRequest, const FVector& Request);
+
+        /**
+         * @brief 걷기 속도를 바꿉니다. 입력은 최대 가속도로 가속, 요청은 요청 속도로 다가감, 둘 다 없으면 제동 감속 + 제동 마찰로 멈춥니다(언리얼 CalcVelocity).
+         */
+        void CalcWalkingVelocity(float DeltaTime, const FVector& InputDirection, bool HasRequest, const FVector& Request);
+
+        /**
+         * @brief 수평 이동량은 그대로 두고 Z만 바닥 경사에 맞춥니다(언리얼 ComputeGroundMovementDelta).
+         * @param[in] Delta 수평 이동량입니다.
+         * @param[in] FloorNormal 바닥 노멀입니다. 평지거나 걸을 수 없는 면이면 Delta를 그대로 돌려줍니다.
+         */
+        FVector ComputeGroundMovementDelta(const FVector& Delta, const FVector& FloorNormal) const;
+
+        /**
+         * @brief 캡슐을 아래로 max(2.4 cm, 계단 높이 + 2.4 cm)만큼 쓸어 걸을 수 있는 바닥을 찾습니다(언리얼 FindFloor, ComputeFloorDist의 sweep 부분).
+         * @details 1) 키를 (반키 − 반경)의 10%만큼 줄인 캡슐을 그만큼 더 길게 쓸고, 결과 거리에서 줄인 만큼 뺍니다.
+         *          2) 충돌점이 가장자리 허용 범위 밖이거나 시작부터 겹쳤으면, 반경을 0.15 cm 줄이고 키를 (반키 − 반경)의 90%만큼 줄인 캡슐로 다시 씁니다.
+         *          3) 면 법선(ImpactNormal)이 걸을 수 있고 거리가 쓸어 본 거리 이내면 바닥입니다.
+         *          언리얼의 마지막 단계인 중심선 레이 검사는 아직 없습니다.
+         * @param[out] OutFloorDistance 캡슐 바닥에서 바닥면까지의 거리(m)입니다. 겹침을 빠져나와야 하면 음수일 수 있습니다.
+         * @param[out] OutFloorNormal 바닥 면 법선입니다.
+         * @return 걸을 수 있는 바닥을 찾았으면 true입니다.
+         */
+        bool FindFloor(float& OutFloorDistance, FVector& OutFloorNormal) const;
+
+        /**
+         * @brief 충돌점이 캡슐 중심에서 수평으로 (반경 − 0.15 cm)보다 가까운지 판정합니다(언리얼 IsWithinEdgeTolerance).
+         * @details 바닥 sweep이 옆에 붙은 물체나 모서리 끝을 캡슐 옆면으로 스친 경우를 걸러 냅니다.
+         * @param[in] CapsuleLocation 캡슐 중심의 월드 위치입니다.
+         * @param[in] TestImpactPoint 충돌점의 월드 위치입니다.
+         * @param[in] CapsuleRadius 쓸어 본 캡슐 반경(m)입니다.
+         * @return 수평 거리가 max(0.15 cm, 반경 − 0.15 cm)보다 작으면 true입니다.
+         */
+        bool IsWithinEdgeTolerance(const FVector& CapsuleLocation, const FVector& TestImpactPoint, float CapsuleRadius) const;
+
+        /**
+         * @brief Falling 한 프레임: 공중 입력과 중력으로 속도를 바꾸고 평균 속도로 sweep 이동합니다(언리얼 PhysFalling).
          * @param[in] DeltaTime 초 단위 시간 간격입니다.
          * @param[in] InputDirection 길이 1 이하로 제한한 수평 입력 방향입니다.
          */
         void PhysFalling(float DeltaTime, const FVector& InputDirection);
 
         /**
-         * @brief 막힌 뒤 남은 이동을 면 위로 투영합니다. Falling이면 위로 꺾인 성분을 HandleSlopeBoosting으로 줄입니다(언리얼 :3735).
+         * @brief 막힌 뒤 남은 이동을 면 위로 투영합니다. Falling이면 위로 꺾인 성분을 HandleSlopeBoosting으로 줄입니다(언리얼 ComputeSlideVector).
          * @param[in] Delta 이번 프레임에 계획한 전체 이동입니다.
          * @param[in] Time 남은 비율 0 ~ 1입니다(1 − mTime).
          * @param[in] Normal 막은 면의 노멀입니다.
@@ -91,7 +135,7 @@ namespace Engine {
         FVector ComputeSlideVector(const FVector& Delta, float Time, const FVector& Normal) const;
 
         /**
-         * @brief 미끄러진 이동이 원래 가려던 높이보다 위로 가면 그만큼 줄입니다(언리얼 HandleSlopeBoosting :3749).
+         * @brief 미끄러진 이동이 원래 가려던 높이보다 위로 가면 그만큼 줄입니다(언리얼 HandleSlopeBoosting).
          * @details 원래 아래로 가던 이동이면 위로 꺾인 성분을 0으로 하고, 줄인 나머지는 면과 평행한 수평 이동으로 바꿉니다.
          * @param[in] SlideResult 투영한 이동입니다.
          * @param[in] Delta 원래 계획한 전체 이동입니다.
@@ -125,7 +169,7 @@ namespace Engine {
         float mMaxAcceleration{20.48f};
 
         /**
-         * @brief 공중에서 받는 입력 비율입니다. 언리얼 기본값 0.05(:729)입니다.
+         * @brief 공중에서 받는 입력 비율입니다. 언리얼 기본값 0.05입니다.
          */
         UPROPERTY(Edit, Serialize, Category = "Movement")
         float mAirControl{0.05f};
@@ -146,6 +190,50 @@ namespace Engine {
          * @brief cos(mWalkableFloorAngle)입니다. 노멀 Z가 이 값 이상이면 걸을 수 있습니다.
          */
         float mWalkableFloorZ{0.71f};
+
+        /**
+         * @brief 지면 마찰입니다. 제동할 때 제동 마찰 배율을 곱해 씁니다. 언리얼 기본값 8입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Movement")
+        float mGroundFriction{8.0f};
+
+        /**
+         * @brief 제동할 때 지면 마찰에 곱하는 배율입니다. 언리얼 기본값 2입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Movement")
+        float mBrakingFrictionFactor{2.0f};
+
+        /**
+         * @brief 입력이 없을 때의 고정 제동 감속(m/s²)입니다. 언리얼은 최대 가속도와 같은 값입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Movement")
+        float mBrakingDecelerationWalking{20.48f};
+
+        /**
+         * @brief 걸어서 올라가거나 붙어 내려갈 수 있는 턱 높이(m)입니다. 언리얼 기본값 45 cm입니다.
+         */
+        UPROPERTY(Edit, Serialize, Category = "Movement")
+        float mMaxStepHeight{0.45f};
+
+        /**
+         * @brief 지금 밟고 있는 바닥의 노멀입니다. 다음 Walking 틱의 경사 이동에 씁니다.
+         */
+        FVector mCurrentFloorNormal{0.0f, 0.0f, 1.0f};
+
+        /**
+         * @brief 바닥과 유지할 최소 간격(m)입니다(언리얼 MIN_FLOOR_DIST 1.9 cm).
+         */
+        static constexpr float MinFloorDist{0.019f};
+
+        /**
+         * @brief 바닥과 유지할 최대 간격(m)입니다(언리얼 MAX_FLOOR_DIST 2.4 cm).
+         */
+        static constexpr float MaxFloorDist{0.024f};
+
+        /**
+         * @brief 바닥 sweep에서 캡슐 가장자리로 스친 충돌을 버리는 폭(m)입니다(언리얼 SWEEP_EDGE_REJECT_DISTANCE 0.15 cm).
+         */
+        static constexpr float SweepEdgeRejectDistance{0.0015f};
     };
 
 }
