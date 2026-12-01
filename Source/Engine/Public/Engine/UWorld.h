@@ -493,6 +493,12 @@ namespace Engine {
         void UpdateOverlaps();
 
         /**
+         * @brief 첫 ACharacter를 첫 APlayerStart의 위치·회전으로 옮깁니다(언리얼 AGameModeBase::RestartPlayer 역할).
+         * @details 게임 모드가 없으므로 BeginPlay가 액터 BeginPlay 전에 부릅니다. 둘 중 하나라도 없으면 아무것도 하지 않습니다.
+         */
+        void RestartPlayer();
+
+        /**
          * @brief 가장 바깥 전달 범위 이후 종료 요청과 액터 삭제 및 월드 종료를 처리합니다.
          */
         void FlushPendingActors();

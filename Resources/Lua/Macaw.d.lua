@@ -415,6 +415,11 @@ function World.Raycast(Origin, Direction, Ignored) end
 ---@return boolean
 function World.SetActiveCamera(Value) end
 
+---씬 교체를 요청합니다. 이번 프레임 콜백이 끝난 뒤 엔진이 바꿉니다. 경로가 없거나 게임·PIE 월드가 아니면 false입니다.
+---@param ScenePath string 프로젝트 Content 기준 경로. 예: "Maps/Dungeon.masset"
+---@return boolean
+function World.OpenScene(ScenePath) end
+
 ---@class MacawKeys
 ---@field W integer
 ---@field A integer

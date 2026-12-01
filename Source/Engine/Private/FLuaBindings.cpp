@@ -650,6 +650,10 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         auto* Camera{static_cast<Engine::UCameraComponent*>(FindComponent(Ref.Resolve(), Engine::UCameraComponent::StaticClass()))};
         return Camera != nullptr && mWorld.SetActiveCamera(Camera);
     };
+    // 언리얼 UGameplayStatics::OpenLevel. 요청만 저장하고 엔진이 콜백 밖에서 씬을 바꿉니다. 예: World.OpenScene("Maps/Dungeon.masset")
+    World["OpenScene"] = [this](const Core::FString& ScenePath) {
+        return mWorld.OpenScene(ScenePath);
+    };
 
     Lua.new_enum<Core::EKey>("Key", {{"W", Core::EKey::W}, {"A", Core::EKey::A}, {"S", Core::EKey::S}, {"D", Core::EKey::D}, {"C", Core::EKey::C}, {"V", Core::EKey::V}, {"F", Core::EKey::F}, {"Q", Core::EKey::Q}, {"R", Core::EKey::R}, {"E", Core::EKey::E}, {"X", Core::EKey::X}, {"K", Core::EKey::K}, {"H", Core::EKey::H}, {"Z", Core::EKey::Z}, {"Space", Core::EKey::Space}, {"Backspace", Core::EKey::Backspace}, {"Delete", Core::EKey::Delete}, {"Shift", Core::EKey::Shift}, {"LeftShift", Core::EKey::LeftShift}, {"RightShift", Core::EKey::RightShift}, {"MouseLeft", Core::EKey::MouseLeft}, {"MouseRight", Core::EKey::MouseRight}});
 

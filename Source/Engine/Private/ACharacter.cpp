@@ -43,6 +43,8 @@ namespace Engine {
         Capsule->SetName("CapsuleComponent");
         Capsule->SetCapsuleRadius(0.34_m);
         Capsule->SetCapsuleHalfHeight(0.88_m);
+        // 언리얼 캡슐처럼 겹침 이벤트를 켜 둡니다. 트리거 볼륨은 양쪽이 모두 켜져 있어야 반응합니다.
+        Capsule->SetGenerateOverlapEvents(true);
 
         auto Mesh{CoreUObject::NewObject<Engine::USkeletalMeshComponent>()};
         Mesh->SetName("SkeletalMeshComponent");
