@@ -313,7 +313,7 @@ namespace Editor {
         if (Playing) {
             Editor::FEditorViewportClient* ViewportClient{mViewport->GetClient()};
 
-            const Core::FInput* PlayInput{mPlayWindow != nullptr ? &mPlayWindow->GetInput() : (mViewport->IsPlayInputCaptured() ? mInput : nullptr)};
+            const Core::FInput* PlayInput{mPlayWindow != nullptr ? &mPlayWindow->GetInput() : (mViewport->IsPlayInputFocused() ? mInput : nullptr)};
 
             if (PlayInput != nullptr && PlayInput->WasPressed(Core::EKey::P)) {
                 Engine::FEngineShowFlags Flags{ViewportClient->GetShowFlags()};
