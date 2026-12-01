@@ -1,0 +1,151 @@
+/**
+ * @file UPathFollowingComponent.cpp
+ * @brief 내비 경로의 코너를 차례로 따라가며 이번 프레임에 원하는 이동 속도를 계산합니다.
+ * @ingroup Engine
+ */
+
+#include "Engine/Component/UPathFollowingComponent.h"
+#include "Engine/AActor.h"
+#include "Engine/UWorld.h"
+
+#include <cmath>
+
+namespace Engine {
+
+    namespace {
+
+        /** @brief Z를 버린 수평 벡터입니다. 경로 점은 바닥, 액터 위치는 캡슐 중심이라 높이는 비교하지 않습니다. */
+        FVector Planar(const FVector& Vector) {
+            return {Vector.x, Vector.y, 0.0f};
+        }
+
+        /** @brief 0보다 큰 유한한 값인지 검사합니다. */
+        bool IsPositiveFinite(float Value) {
+            return std::isfinite(Value) && Value > 0.0f;
+        }
+
+    }
+
+    Engine::UPathFollowingComponent::UPathFollowingComponent() = default;
+
+    Engine::UPathFollowingComponent::~UPathFollowingComponent() = default;
+
+    /**
+     * @details 한 프레임에 여러 코너를 지날 수 있으므로(코너가 촘촘하거나 반경이 크면) 도착한 코너는 반복해서 건너뜁니다.
+     */
+    void Engine::UPathFollowingComponent::Tick(float DeltaTime) {
+        (void)DeltaTime;
+        mMoveVelocity = {};
+
+        const Engine::UWorld* World{GetWorld()};
+        const Engine::AActor* Owner{GetOwner()};
+
+        if (mStatus != Engine::EPathFollowingStatus::Moving || World == nullptr || Owner == nullptr || (World->GetWorldType() != Engine::EWorldType::Game && World->GetWorldType() != Engine::EWorldType::PIE)) {
+            return;
+        }
+
+        // 내비메시를 다시 구우면 내준 경로가 무효가 됩니다. 다시 질의하는 것은 요청한 쪽의 몫입니다.
+        if (mPath == nullptr || !mPath->IsValid()) {
+            Finish(Engine::EPathFollowingResult::Invalid);
+
+            return;
+        }
+
+        const Core::TArray<FVector>& Points{mPath->mPathPoints};
+        const FVector Location{Owner->GetActorLocation()};
+        FVector ToCorner{Planar(Points[mNextPathIndex] - Location)};
+
+        // 도착 반경 안의 코너는 지나갑니다. 마지막 코너에 도착하면 성공입니다.
+        while (ToCorner.Length() <= mAcceptanceRadius) {
+            if (++mNextPathIndex >= Points.size()) {
+                Finish(Engine::EPathFollowingResult::Success);
+
+                return;
+            }
+
+            ToCorner = Planar(Points[mNextPathIndex] - Location);
+        }
+
+        mMoveVelocity = ToCorner.Normalized() * mMaxSpeed;
+    }
+
+    bool Engine::UPathFollowingComponent::RequestMove(const Engine::FNavPathSharedPtr& Path) {
+        if (Path == nullptr || !Path->IsValid()) {
+            return false;
+        }
+
+        // 진행 중이던 이동은 새 클릭에 밀려 중단된 것으로 남깁니다(언리얼도 같은 순서).
+        if (mStatus == Engine::EPathFollowingStatus::Moving) {
+            Finish(Engine::EPathFollowingResult::Aborted);
+        }
+
+        mPath = Path;
+        mNextPathIndex = 1;
+        mStatus = Engine::EPathFollowingStatus::Moving;
+
+        return true;
+    }
+
+    void Engine::UPathFollowingComponent::AbortMove() {
+        if (mStatus == Engine::EPathFollowingStatus::Moving) {
+            Finish(Engine::EPathFollowingResult::Aborted);
+        }
+    }
+
+    const FVector& Engine::UPathFollowingComponent::GetMoveVelocity() const {
+        return mMoveVelocity;
+    }
+
+    Engine::EPathFollowingStatus Engine::UPathFollowingComponent::GetStatus() const {
+        return mStatus;
+    }
+
+    Engine::EPathFollowingResult Engine::UPathFollowingComponent::GetLastResult() const {
+        return mLastResult;
+    }
+
+    const Engine::FNavPathSharedPtr& Engine::UPathFollowingComponent::GetPath() const {
+        return mPath;
+    }
+
+    Index_t Engine::UPathFollowingComponent::GetNextPathIndex() const {
+        return mNextPathIndex;
+    }
+
+    float Engine::UPathFollowingComponent::GetAcceptanceRadius() const {
+        return mAcceptanceRadius;
+    }
+
+    bool Engine::UPathFollowingComponent::SetAcceptanceRadius(float Radius) {
+        if (!IsPositiveFinite(Radius)) {
+            return false;
+        }
+
+        mAcceptanceRadius = Radius;
+
+        return true;
+    }
+
+    float Engine::UPathFollowingComponent::GetMaxSpeed() const {
+        return mMaxSpeed;
+    }
+
+    bool Engine::UPathFollowingComponent::SetMaxSpeed(float Speed) {
+        if (!IsPositiveFinite(Speed)) {
+            return false;
+        }
+
+        mMaxSpeed = Speed;
+
+        return true;
+    }
+
+    void Engine::UPathFollowingComponent::Finish(Engine::EPathFollowingResult Result) {
+        mStatus = Engine::EPathFollowingStatus::Idle;
+        mLastResult = Result;
+        mPath.reset();
+        mNextPathIndex = 0;
+        mMoveVelocity = {};
+    }
+
+}
