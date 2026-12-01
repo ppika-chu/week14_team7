@@ -896,6 +896,14 @@ namespace Engine {
         return Camera != nullptr && Camera->GetWorld() == this && ContainsObject(Camera) ? Camera : nullptr;
     }
 
+    void Engine::UWorld::SetShowMouseCursor(bool Show) {
+        mShowMouseCursor = Show;
+    }
+
+    bool Engine::UWorld::ShouldShowMouseCursor() const {
+        return mShowMouseCursor;
+    }
+
     /**
      * @brief 월드 소속을 검증하여 입력 대상 액터를 선택하거나 해제합니다.
      */

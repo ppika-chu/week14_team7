@@ -646,4 +646,11 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         const auto Delta{mFrameInput.GetMouseDelta(Core::EInputRoute::Game)};
         return std::tuple{Delta.x, Delta.y};
     };
+    // 클릭 이동처럼 커서가 필요할 때 켭니다. 기본값 false는 마우스를 캡처해 시점 조작에 씁니다. 예: Input.SetShowMouseCursor(true)
+    Input["SetShowMouseCursor"] = [this](bool Show) {
+        mWorld.SetShowMouseCursor(Show);
+    };
+    Input["ShouldShowMouseCursor"] = [this] {
+        return mWorld.ShouldShowMouseCursor();
+    };
 }

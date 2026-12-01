@@ -213,6 +213,20 @@ namespace Engine {
         Engine::UCameraComponent* GetActiveCamera() const;
 
         /**
+         * @brief 게임 뷰포트에서 커서를 보일지 정합니다(언리얼 PlayerController::bShowMouseCursor).
+         * @details 기본값 false면 게임 입력 포커스가 있는 동안 마우스를 캡처해 시점 조작에 씁니다.
+         *          true면 캡처하지 않고 커서를 보이며, 왼쪽 클릭 위치를 월드 레이로 바꿉니다.
+         * @param[in] Show 커서를 보이려면 true입니다.
+         */
+        void SetShowMouseCursor(bool Show);
+
+        /**
+         * @brief 게임 뷰포트에서 커서를 보일지 반환합니다.
+         * @return 커서를 보여야 하면 true입니다.
+         */
+        bool ShouldShowMouseCursor() const;
+
+        /**
          * @brief 월드 소속을 검증하여 입력 대상 액터를 선택하거나 해제합니다.
          * @param[in,out] Actor 조회하거나 변경할 액터이며 소유권을 이전하지 않습니다.
          * @return 요청한 처리를 완료하면 true, 실패하면 false입니다.
@@ -548,6 +562,11 @@ namespace Engine {
          * @brief 활성 카메라 컴포넌트의 비소유 객체 핸들입니다.
          */
         CoreUObject::TObjectRef<Engine::UCameraComponent> mActiveCamera{};
+
+        /**
+         * @brief 게임 뷰포트에서 커서를 보일지입니다. 게임 스크립트가 정합니다.
+         */
+        bool mShowMouseCursor{};
 
         /**
          * @brief 실행 중에만 영속 레벨에 존재하는 카메라 관리자 액터의 핸들입니다.

@@ -438,3 +438,10 @@ function Input.WasPressed(KeyCode) end
 ---@return number X
 ---@return number Y
 function Input.GetMouseDelta() end
+
+---클릭 이동처럼 커서가 필요할 때 true. 기본값 false는 마우스를 캡처해 시점 조작에 씁니다.
+---@param Show boolean
+function Input.SetShowMouseCursor(Show) end
+
+---@return boolean
+function Input.ShouldShowMouseCursor() end
