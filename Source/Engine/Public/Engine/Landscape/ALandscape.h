@@ -15,9 +15,12 @@
 
 #include "ALandscape.generated.h"
 
+struct FRay;
+
 namespace Engine {
 
     struct FHeightmapData;
+    struct FHitResult;
     struct FLandscapeLayerTextures;
 
     USTRUCT()
@@ -163,6 +166,17 @@ namespace Engine {
          * @return 길이 1인 월드 노멀입니다. 지형 범위 밖이면 nullopt입니다.
          */
         std::optional<FVector> GetNormalAtLocation(const FVector& WorldLocation) const;
+
+        /**
+         * @brief 월드 광선이 이 지형에 처음 닿는 점을 찾습니다(언리얼 지형 높이필드 라인 트레이스와 같은 순서).
+         * @details 조각(ULandscapeComponent) 상자로 후보를 고르고, 가까운 조각부터 그 안의 칸만 FHeightmapData::RaycastCells로 검사합니다.
+         *          렌더 메시와 같은 삼각형이라 보이는 표면과 정확히 일치합니다.
+         * @param[in] WorldRay 월드 광선입니다. 방향은 정규화하지 않아도 됩니다.
+         * @param[in] MaxDistance 검사할 최대 거리(m)입니다.
+         * @param[out] OutHit 닿으면 위치·거리·면 노멀·액터·조각을 채웁니다. 닿지 않으면 바꾸지 않습니다.
+         * @return 닿으면 true입니다.
+         */
+        bool Raycast(const FRay& WorldRay, float MaxDistance, Engine::FHitResult& OutHit) const;
 
     private:
         /**

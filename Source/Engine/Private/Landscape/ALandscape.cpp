@@ -10,6 +10,9 @@
 #include "Core/FilePath.h"
 #include "Core/Base/ErrorHandler.h"
 #include "Core/Math/FTransform.h"
+#include "Core/Math/FBox.h"
+#include "Core/Math/FRay.h"
+#include "Engine/Collision/FHitResult.h"
 #include "Asset/FAssetManager.h"
 #include "Asset/UTexture2D.h"
 #include "Engine/UWorld.h"
@@ -18,6 +21,7 @@
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/Landscape/ULandscapeComponent.h"
 
+#include <algorithm>
 #include <cmath>
 #include <format>
 #include <utility>
@@ -350,6 +354,108 @@ namespace Engine {
         const FVector Unscaled{LocalNormal->x / Scale.x, LocalNormal->y / Scale.y, LocalNormal->z / Scale.z};
 
         return ActorToWorld.TransformVectorNoScale(Unscaled).Normalized();
+    }
+
+    /**
+     * @details 광선의 시작점과 끝점(시작 + 방향 × MaxDistance)을 둘 다 지형 로컬로 옮겨 로컬 광선을 만듭니다.
+     *          지형은 XY와 Z 스케일이 달라 방향만 옮기면 길이가 바뀌지만, 두 점을 옮기면 t(0~1)가 월드와 같아 거리 = t × MaxDistance입니다.
+     *          예: MaxDistance 100m에서 t 0.25에 닿으면 거리 25m입니다.
+     */
+    bool Engine::ALandscape::Raycast(const FRay& WorldRay, float MaxDistance, Engine::FHitResult& OutHit) const {
+        FVector Direction{WorldRay.mDirection};
+
+        if (mHeightmap == nullptr || !(MaxDistance > 0.0f) || !WorldRay.mOrigin.IsFinite() || !Direction.IsFinite() || !Direction.Normalize()) {
+            return false;
+        }
+
+        const FTransform ActorToWorld{GetActorTransform()};
+        const FVector& Scale{ActorToWorld.mScale};
+
+        if (Scale.x == 0.0f || Scale.y == 0.0f || Scale.z == 0.0f) {
+            return false;
+        }
+
+        const FVector WorldStart{WorldRay.mOrigin};
+        const FVector WorldEnd{WorldStart + Direction * MaxDistance};
+        const FVector LocalStart{ActorToWorld.InverseTransformPosition(WorldStart)};
+        const FRay LocalRay{LocalStart, ActorToWorld.InverseTransformPosition(WorldEnd) - LocalStart};
+
+        /** @brief 광선이 상자에 걸린 조각과 그 상자 안의 t 구간입니다. */
+        struct FCandidate {
+            Engine::ULandscapeComponent* mComponent{};
+            float mEntry{};
+            float mExit{};
+        };
+
+        // 경계에 딱 걸친 삼각형이 부동소수 오차로 빠지지 않게 상자를 조금 키웁니다(로컬 단위, 칸 1 = 1).
+        constexpr float BoxPadding{0.001f};
+        const FVector Padding{BoxPadding, BoxPadding, BoxPadding};
+        Core::TArray<FCandidate> Candidates{};
+
+        // 1) 조각 상자로 후보 고르기. 상자는 조각 로컬이라 시작 칸만큼 옮기면 지형 로컬 상자입니다.
+        for (const auto& Component : GetComponents()) {
+            auto* Chunk{CoreUObject::Cast<Engine::ULandscapeComponent>(Component.get())};
+
+            if (Chunk == nullptr) {
+                continue;
+            }
+
+            const FVector Base{static_cast<float>(Chunk->GetSectionBaseX()), static_cast<float>(Chunk->GetSectionBaseY()), 0.0f};
+            const FBox& ChunkBox{Chunk->GetCachedLocalBox()};
+            const FBox LocalBox{ChunkBox.mMinimum + Base - Padding, ChunkBox.mMaximum + Base + Padding};
+            float Entry{};
+            float Exit{};
+
+            if (LocalBox.Intersects(LocalRay, 1.0f, Entry, Exit)) {
+                Candidates.push_back({Chunk, Entry, Exit});
+            }
+        }
+
+        // 2) 상자에 먼저 들어가는 조각부터 봅니다.
+        std::sort(Candidates.begin(), Candidates.end(), [](const FCandidate& A, const FCandidate& B) { return A.mEntry < B.mEntry; });
+
+        // 3) 조각 안의 칸만 검사합니다. 지금까지 찾은 점보다 늦게 들어가는 조각은 더 가까울 수 없어 멈춥니다.
+        constexpr Int32 Quads{Engine::ULandscapeComponent::ComponentSizeQuads};
+        std::optional<Engine::FHeightmapHit> Best{};
+        Engine::ULandscapeComponent* BestComponent{};
+
+        for (const FCandidate& Candidate : Candidates) {
+            if (Best && Candidate.mEntry > Best->mTime) {
+                break;
+            }
+
+            const Int32 BaseX{Candidate.mComponent->GetSectionBaseX()};
+            const Int32 BaseY{Candidate.mComponent->GetSectionBaseY()};
+            const std::optional<Engine::FHeightmapHit> Hit{mHeightmap->RaycastCells(LocalRay, Candidate.mEntry, Candidate.mExit, BaseX, BaseY, BaseX + Quads, BaseY + Quads)};
+
+            if (Hit && (!Best || Hit->mTime < Best->mTime)) {
+                Best = Hit;
+                BestComponent = Candidate.mComponent;
+            }
+        }
+
+        if (!Best) {
+            return false;
+        }
+
+        // 4) 결과를 월드로 옮깁니다. 노멀은 GetNormalAtLocation처럼 스케일로 나눈 뒤 회전만 적용합니다.
+        const FVector& LocalNormal{Best->mNormal};
+        const FVector Unscaled{LocalNormal.x / Scale.x, LocalNormal.y / Scale.y, LocalNormal.z / Scale.z};
+        const FVector WorldLocation{ActorToWorld.TransformPosition(Best->mLocation)};
+        const FVector WorldNormal{ActorToWorld.TransformVectorNoScale(Unscaled).Normalized()};
+
+        OutHit.Init(WorldStart, WorldEnd);
+        OutHit.mBlockingHit = true;
+        OutHit.mTime = Best->mTime;
+        OutHit.mDistance = Core::FLength::FromBase(Best->mTime * MaxDistance);
+        OutHit.mLocation = WorldLocation;
+        OutHit.mImpactPoint = WorldLocation;
+        OutHit.mNormal = WorldNormal;
+        OutHit.mImpactNormal = WorldNormal;
+        OutHit.SetActor(BestComponent->GetOwner());
+        OutHit.SetComponent(BestComponent);
+
+        return true;
     }
 
 }
