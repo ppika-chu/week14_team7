@@ -267,8 +267,8 @@ namespace Engine {
                 PercentTimeApplied = std::clamp(PercentTimeApplied + Hit.mTime * InitialPercentRemaining, 0.0f, 1.0f);
             }
 
-            // 그래도 막혀 있으면(벽, 가파른 사면) 남은 비율만큼 원래 이동을 면을 따라 미끄러뜨립니다. 턱 넘기(StepUp)는 아직 없습니다.
-            if (Hit.mBlockingHit) {
+            // 그래도 막혀 있으면 먼저 턱을 넘어 보고, 못 넘으면(벽, 가파른 사면, 높은 턱) 남은 비율만큼 원래 이동을 면을 따라 미끄러뜨립니다.
+            if (Hit.mBlockingHit && !StepUp(Delta * (1.0f - PercentTimeApplied), Hit)) {
                 SlideAlongSurface(Delta, 1.0f - PercentTimeApplied, Hit.mNormal, Hit);
             }
         }
@@ -285,12 +285,14 @@ namespace Engine {
         }
 
         mCurrentFloorNormal = FloorNormal;
+        mCurrentFloorDistance = FloorDistance;
 
         // 언리얼 AdjustFloorHeight: 1.9 ~ 2.4 cm 범위를 벗어날 때만 평균 2.15 cm로 맞춥니다.
         if (FloorDistance < MinFloorDist || FloorDistance > MaxFloorDist) {
             Engine::FHitResult AdjustHit{};
             const float Average{(MinFloorDist + MaxFloorDist) * 0.5f};
             SafeMoveUpdatedComponent(FVector{0.0f, 0.0f, Average - FloorDistance}, Rotation, true, AdjustHit);
+            mCurrentFloorDistance = AdjustHit.mBlockingHit ? FloorDistance + (Average - FloorDistance) * AdjustHit.mTime : Average;
         }
 
         // 5. 속도를 실제로 움직인 거리 ÷ dt로 바꾸고 수직 성분은 버립니다(언리얼 PhysWalking, MaintainHorizontalGroundVelocity).
@@ -326,6 +328,101 @@ namespace Engine {
         SafeMoveUpdatedComponent(Slide, GetUpdatedComponent()->GetTransform().mRotation, true, Hit);
 
         return std::clamp(Hit.mTime, 0.0f, 1.0f);
+    }
+
+    bool UCharacterMovementComponent::StepUp(const FVector& Delta, const Engine::FHitResult& InHit) {
+        const auto* Capsule{CoreUObject::Cast<Engine::UCapsuleComponent>(static_cast<const CoreUObject::UObject*>(GetUpdatedPrimitive()))};
+
+        if (!InHit.mBlockingHit || mMovementMode != Engine::EMovementMode::Walking || mMaxStepHeight <= 0.0f || Capsule == nullptr) {
+            return false;
+        }
+
+        Engine::USceneComponent* Component{GetUpdatedComponent()};
+        const FQuat Rotation{Component->GetTransform().mRotation};
+        const FVector OldLocation{Component->GetTransform().mLocation};
+        const float PawnRadius{Capsule->GetScaledCapsuleRadius().GetBase()};
+        const float PawnHalfHeight{Capsule->GetScaledCapsuleHalfHeight().GetBase()};
+
+        // 1. 캡슐 윗부분(위쪽 반구 중심보다 높은 곳)이 닿았으면 턱이 아니라 천장·선반입니다.
+        const float InitialImpactZ{InHit.mImpactPoint.z};
+
+        if (InitialImpactZ > OldLocation.z + (PawnHalfHeight - PawnRadius)) {
+            return false;
+        }
+
+        // 2. 바닥에서 떠 있는 간격만큼 올라갈 높이를 줄이고, 내려갈 때는 턱 높이 + 간격 최대값 두 배만큼 봅니다.
+        //    예: 간격 2.15 cm → 위로 0.45 − 0.0215 = 0.4285 m, 아래로 0.45 + 0.048 = 0.498 m.
+        const float FloorDist{std::max(0.0f, mCurrentFloorDistance)};
+        const float PawnInitialFloorBaseZ{OldLocation.z - PawnHalfHeight - FloorDist};
+        const float StepTravelUpHeight{std::max(mMaxStepHeight - FloorDist, 0.0f)};
+        const float StepTravelDownHeight{mMaxStepHeight + MaxFloorDist * 2.0f};
+
+        // 발밑보다 낮은 곳에 닿았으면 올라갈 턱이 아닙니다.
+        if (InitialImpactZ <= PawnInitialFloorBaseZ) {
+            return false;
+        }
+
+        // 실패하면 시작 위치로 되돌립니다(언리얼 FScopedCapsuleMovementUpdate의 RevertMove 대신 sweep 없이 옮김).
+        const auto RevertMove{[this, Component, &OldLocation, &Rotation]() {
+            MoveUpdatedComponent(OldLocation - Component->GetTransform().mLocation, Rotation, false, nullptr);
+
+            return false;
+        }};
+
+        // 3. 위로: 수직 벽처럼 다룹니다.
+        Engine::FHitResult SweepUpHit{};
+        MoveUpdatedComponent(FVector{0.0f, 0.0f, StepTravelUpHeight}, Rotation, true, &SweepUpHit);
+
+        if (SweepUpHit.mStartPenetrating) {
+            return RevertMove();
+        }
+
+        // 4. 앞으로: 막히면 그 면을 따라 미끄러지고, 막힌 시각과 미끄러진 비율이 둘 다 0이면 넘을 수 없는 턱입니다.
+        Engine::FHitResult Hit{};
+        MoveUpdatedComponent(Delta, Rotation, true, &Hit);
+
+        if (Hit.mBlockingHit) {
+            if (Hit.mStartPenetrating) {
+                return RevertMove();
+            }
+
+            const float ForwardHitTime{Hit.mTime};
+            const float ForwardSlideAmount{SlideAlongSurface(Delta, 1.0f - Hit.mTime, Hit.mNormal, Hit)};
+
+            if (ForwardHitTime == 0.0f && ForwardSlideAmount == 0.0f) {
+                return RevertMove();
+            }
+        }
+
+        // 5. 아래로: 턱 위(또는 원래 바닥)에 내려섭니다.
+        MoveUpdatedComponent(FVector{0.0f, 0.0f, -StepTravelDownHeight}, Rotation, true, &Hit);
+
+        if (Hit.mStartPenetrating) {
+            return RevertMove();
+        }
+
+        if (Hit.mBlockingHit) {
+            // 출발 바닥보다 턱 높이 넘게 높아졌으면 실패입니다. 예: 0.6 m 상자 위에 내려앉으면 0.6 > 0.45.
+            const float DeltaZ{Hit.mImpactPoint.z - PawnInitialFloorBaseZ};
+
+            if (DeltaZ > mMaxStepHeight) {
+                return RevertMove();
+            }
+
+            // 걸을 수 없는 면: 이동을 마주 보거나(사면을 오르는 쪽) 출발보다 높아지면 실패입니다. 내려가는 쪽은 허용해 가장자리를 걸어 나갈 수 있습니다.
+            if (!IsWalkable(Hit)) {
+                if (Delta.Dot(Hit.mImpactNormal) < 0.0f || Hit.mLocation.z > OldLocation.z) {
+                    return RevertMove();
+                }
+            }
+
+            // FindFloor와 같은 기준으로, 캡슐 가장자리에 닿은 착지는 버립니다.
+            if (!IsWithinEdgeTolerance(Hit.mLocation, Hit.mImpactPoint, PawnRadius)) {
+                return RevertMove();
+            }
+        }
+
+        return true;
     }
 
     Engine::EMovementMode UCharacterMovementComponent::GetMovementMode() const {

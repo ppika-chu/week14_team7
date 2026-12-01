@@ -7,7 +7,7 @@
  * - 걸을 수 있는 바닥: 부딪힌 면의 노멀 Z ≥ mWalkableFloorZ = cos(mWalkableFloorAngle)(언리얼 IsWalkable).
  * - 설정값은 언리얼 기본값을 m 단위로 옮겼습니다(600 cm/s → 6 m/s, 2048 cm/s² → 20.48 m/s²).
  * - Walking: 수평 이동량은 유지하고 Z만 바닥 경사에 맞추며(언리얼 bMaintainHorizontalGroundVelocity), 매 틱 바닥을 찾아 1.9 ~ 2.4 cm 간격을 유지합니다.
- *   바닥을 못 찾으면 Falling으로 바꿉니다. 걸을 수 없는 면에 막히면 면을 따라 미끄러집니다(언리얼 SlideAlongSurface). 턱 넘기는 아직 없습니다.
+ *   바닥을 못 찾으면 Falling으로 바꿉니다. 걸을 수 없는 면에 막히면 먼저 턱 넘기(언리얼 StepUp)를 시도하고, 실패하면 면을 따라 미끄러집니다(언리얼 SlideAlongSurface).
  *   프레임 끝 속도는 실제로 움직인 거리 ÷ dt의 수평 성분입니다(언리얼 PhysWalking, MaintainHorizontalGroundVelocity).
  */
 
@@ -150,6 +150,21 @@ namespace Engine {
         float SlideAlongSurface(const FVector& Delta, float Time, const FVector& Normal, Engine::FHitResult& Hit);
 
         /**
+         * @brief 막힌 턱을 올라→앞으로→내려 넘어갑니다. 조건이 안 맞으면 시작 위치로 되돌리고 false입니다(언리얼 StepUp).
+         * @details 1) 충돌점이 캡슐 위쪽 반구 중심보다 높거나 발밑(바닥면)보다 낮으면 시도하지 않습니다.
+         *          2) 위로 (턱 높이 − 바닥 간격)만큼, 앞으로 Delta만큼, 아래로 (턱 높이 + 2 × 2.4 cm)만큼 sweep합니다.
+         *             앞에서 막히면 미끄러지고, 막힌 시각과 미끄러진 비율이 둘 다 0이면 실패입니다.
+         *          3) 내려와 닿은 곳이 출발 바닥보다 턱 높이 넘게 높거나, 걸을 수 없는 면이 이동을 마주 보거나 출발보다 높거나,
+         *             충돌점이 캡슐 가장자리 밖이면 실패입니다.
+         *          예: 0.3 m 턱 → 0.4285 m 올라 0.1 m 나아간 뒤 0.498 m 내려 턱 위(높이 차 0.3 ≤ 0.45)에 섭니다. 0.6 m 턱은 앞이 막혀 실패합니다.
+         *          언리얼의 바닥 결과 재사용(FStepDownResult), CanCharacterStepUp 같은 컴포넌트 설정은 없습니다.
+         * @param[in] Delta 남은 이동(원래 Δ × 남은 비율)입니다.
+         * @param[in] Hit 막은 충돌입니다.
+         * @return 턱을 넘었으면 true입니다.
+         */
+        bool StepUp(const FVector& Delta, const Engine::FHitResult& Hit);
+
+        /**
          * @brief 미끄러진 이동이 원래 가려던 높이보다 위로 가면 그만큼 줄입니다(언리얼 HandleSlopeBoosting).
          * @details 원래 아래로 가던 이동이면 위로 꺾인 성분을 0으로 하고, 줄인 나머지는 면과 평행한 수평 이동으로 바꿉니다.
          * @param[in] SlideResult 투영한 이동입니다.
@@ -234,6 +249,11 @@ namespace Engine {
          * @brief 지금 밟고 있는 바닥의 노멀입니다. 다음 Walking 틱의 경사 이동에 씁니다.
          */
         FVector mCurrentFloorNormal{0.0f, 0.0f, 1.0f};
+
+        /**
+         * @brief 지금 밟고 있는 바닥까지 캡슐 바닥의 거리(m)입니다. StepUp이 올라갈 높이에서 뺍니다(언리얼 CurrentFloor.FloorDist).
+         */
+        float mCurrentFloorDistance{};
 
         /**
          * @brief 바닥과 유지할 최소 간격(m)입니다(언리얼 MIN_FLOOR_DIST 1.9 cm).
