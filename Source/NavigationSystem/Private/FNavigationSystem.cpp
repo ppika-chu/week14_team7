@@ -74,6 +74,15 @@ void NavigationSystem::FNavigationSystem::CleanUp()
 
 	dtFreeNavMeshQuery(mNavQuery);
 	mNavQuery = nullptr;
+
+	mScoutPath.reset();
+
+	for (Engine::AParticleSystemActor* Fly : mScoutFlies) {
+		if (Fly != nullptr) {
+			Fly->Destroy();
+		}
+	}
+	mScoutFlies.clear();
 }
 
 Engine::FPathFindingResult NavigationSystem::FNavigationSystem::FindPathSync
@@ -223,11 +232,23 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 		}
 	}
 
-	FVector B{ A.x + 5.0f, A.y + 5.0f, A.z };
+	FVector B{ -0.5, 5.0f, 0.75};
 
-	const Engine::FPathFindingResult Result = FindPathSync(Engine::FNavAgentProperties{}, { A, B });
-	if (Result.IsSuccessful() && Result.mPath != nullptr) {
-		const Core::TArray<FVector>& Points{ Result.mPath->mPathPoints };
+	// 경로 리셋 여부 결정하기
+	const bool GoalMoved = (mScoutGoal.Distance(B) > 0.1f);
+	const bool StartMoved = (mScoutPath != nullptr && !mScoutPath->mPathPoints.empty() && mScoutPath->mPathPoints.front().Distance(A) > 1.0f);
+	const bool IsNeedPath = (mScoutPath == nullptr || !mScoutPath->IsValid() || GoalMoved || StartMoved);
+	if (IsNeedPath) {
+		const Engine::FPathFindingResult Result = FindPathSync(Engine::FNavAgentProperties{}, { A, B });
+
+		if (Result.IsSuccessful()) {
+			mScoutPath = Result.mPath;
+			mScoutGoal = B;
+		}
+	}
+
+	if (mScoutPath!=nullptr && mScoutPath->IsValid()) {
+		const Core::TArray<FVector>& Points{ mScoutPath->mPathPoints };
 
 		for (Index_t i = 0; i + 1 < Points.size(); ++i) {
 			Engine::DrawDebugLine(World, Points[i] + FVector{ 0.0f, 0.0f, 0.3f }, Points[i + 1] + FVector{ 0.0f, 0.0f, 0.3f }, { 1.0f, 0.2f, 0.1f }, true, 3.0f);
@@ -237,24 +258,32 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 		Engine::DrawDebugSphere(World, Points.back() + FVector{ 0.0f, 0.0f, 0.3f }, 0.3_m, { 1.0f, 0.2f, 0.1f }, true, 2.0f);
 	
 		// 안내벌레 
-		if (mScoutFly == nullptr) {
-			mScoutFly = CoreUObject::Cast<Engine::AParticleSystemActor>(World.SpawnActor(Engine::AParticleSystemActor::StaticClass()));
-			if (mScoutFly != nullptr) {
-				Engine::UParticleSystemComponent* Particles = mScoutFly->GetParticleSystemComponent();
+		constexpr Index_t ScoutFlyCount = 15;
+		if (mRunMode != Engine::ENavigationSystemRunMode::EditorMode && mScoutFlies.empty()) {
+			for (Index_t i = 0; i < ScoutFlyCount; ++i) {
+				mScoutFlies.push_back(CoreUObject::Cast<Engine::AParticleSystemActor>(World.SpawnActor(Engine::AParticleSystemActor::StaticClass())));
+				if (mScoutFlies[i] != nullptr) {
+					Engine::UParticleSystemComponent* Particles = mScoutFlies[i]->GetParticleSystemComponent();
 
-				if (Particles != nullptr) {
-					Particles->SetTemplatePath("Week12Particles/Particles/DefaultTest_SplashLOD.masset");
-					Particles->ActivateSystem(true);
-					mScoutFly->SetActorLocation(Result.mPath->mPathPoints.front() + FVector{ 0.0f, 0.0f, 1.0f });
+					if (Particles != nullptr) {
+						Particles->SetTemplatePath("Week12Particles/Particles/DefaultTest_SplashLOD.masset");
+						Particles->ActivateSystem(true);
+					}
 				}
 			}
+		}
 
-			// 경로 안내 
-			if (mScoutFly != nullptr) {
-				const auto Now = std::chrono::steady_clock::now().time_since_epoch();
-				const float Seconds = std::chrono::duration<float>(Now).count();
-				const float Progress = std::fmod(Seconds * 0.15f, 1.0f);
-				mScoutFly->SetActorLocation(PointOnPath(Points, Progress) + FVector{ 0.0f, 0.0f, 1.0f });
+		// 경로 안내 
+		if (mRunMode != Engine::ENavigationSystemRunMode::EditorMode && !mScoutFlies.empty()) {
+			const auto Now = std::chrono::steady_clock::now().time_since_epoch();
+			const float Seconds = std::chrono::duration<float>(Now).count();
+			const float Progress = std::fmod(Seconds * 0.15f, 1.0f);
+			for (Index_t i = 0; i < mScoutFlies.size(); ++i) {
+				const float Offset{ static_cast<float>(i) / static_cast<float>(mScoutFlies.size()) };
+				const float Ratio{ std::fmod(Progress + Offset, 1.0f) };
+
+				if (mScoutFlies[i] == nullptr) continue;
+				mScoutFlies[i]->SetActorLocation(PointOnPath(Points, Ratio) + FVector{ 0.0f, 0.0f, 1.0f });
 			}
 		}
 	}

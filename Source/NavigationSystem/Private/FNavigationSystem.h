@@ -49,6 +49,9 @@ namespace NavigationSystem {
 
         dtNavMeshQuery* mNavQuery = nullptr;
 
-        Engine::AParticleSystemActor* mScoutFly = nullptr;     // 안내벌레
+        Core::TArray <Engine::AParticleSystemActor*> mScoutFlies{};     // 안내벌레
+        Engine::FNavPathSharedPtr mScoutPath{};
+        FVector mScoutGoal{};
+
     };
 }
