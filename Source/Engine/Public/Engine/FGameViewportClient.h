@@ -125,6 +125,13 @@ namespace Engine {
         std::optional<FVector> GetPlayerLocation() const;
 
         /**
+         * @brief 클릭 이동을 맡길 플레이어 액터를 반환합니다(언리얼 PlayerController::GetPawn()).
+         * @details GetPlayerLocation과 같은 규칙으로 찾습니다. 카메라 매니저의 뷰 타깃, 없으면 활성 카메라를 가진 액터입니다.
+         * @return 플레이어 액터이며, 월드나 카메라가 없으면 nullptr입니다.
+         */
+        Engine::AActor* GetPlayerActor() const;
+
+        /**
          * @brief 마지막 클릭 지점까지 찾은 길을 반환합니다(언리얼 SimpleMoveToLocation이 FindPathSync로 얻는 결과).
          * @details 따라 걷기(B3 UPathFollowingComponent)가 이 결과를 읽습니다. mResult로 성공·실패·시스템 오류를 구분합니다.
          * @return 클릭이 지형에 닿고 내비 시스템과 플레이어가 있었으면 질의 결과, 아니면 nullopt입니다.

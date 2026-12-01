@@ -9,6 +9,10 @@
 #include "Engine/UWorld.h"
 #include "Engine/AI/Navigation/UNavigationSystemBase.h"
 #include "Engine/Component/UCameraComponent.h"
+#include "Engine/Component/UCapsuleComponent.h"
+#include "Engine/Component/UPathFollowingComponent.h"
+#include "Engine/AActor.h"
+#include "CoreUObject/Reflection/Cast.h"
 #include "Engine/APlayerCameraManager.h"
 #include "Engine/FSceneViewport.h"
 #include "Core/Input.h"
@@ -41,6 +45,36 @@ namespace Engine {
                 case Engine::ENavigationQueryResult::Error: return "Error";
                 default: return "Invalid";
             }
+        }
+
+        /** @brief 액터가 가진 첫 번째 T 컴포넌트를 찾습니다(언리얼 FindComponentByClass). 없으면 nullptr입니다. */
+        template <typename T>
+        T* FindComponent(const Engine::AActor& Actor) {
+            for (const auto& Component : Actor.GetComponents()) {
+                T* Found{CoreUObject::Cast<T>(Component.get())};
+
+                if (Found != nullptr) {
+                    return Found;
+                }
+            }
+
+            return nullptr;
+        }
+
+        /**
+         * @brief 플레이어 캡슐 크기로 길 찾기 에이전트를 만듭니다(언리얼 GetNavAgentPropertiesRef가 캡슐에서 복사하는 값).
+         * @details 캡슐이 없으면 기본값(반경 0.4m, 키 1.8m)을 씁니다. 예: 반경 0.5m·반높이 1m 캡슐이면 반경 0.5m, 키 2m입니다.
+         */
+        Engine::FNavAgentProperties MakeAgentProperties(const Engine::AActor& Player) {
+            Engine::FNavAgentProperties Agent{};
+            const Engine::UCapsuleComponent* Capsule{FindComponent<Engine::UCapsuleComponent>(Player)};
+
+            if (Capsule != nullptr) {
+                Agent.mAgentRadius = Capsule->GetScaledCapsuleRadius().GetBase();
+                Agent.mAgentHeight = Capsule->GetScaledCapsuleHalfHeight().GetBase() * 2.0f;
+            }
+
+            return Agent;
         }
 
         /**
@@ -163,22 +197,36 @@ namespace Engine {
                   Cursor->mPosition.x, Cursor->mPosition.y,
                   Hit.mLocation.x, Hit.mLocation.y, Hit.mLocation.z, Hit.mNormal.x, Hit.mNormal.y, Hit.mNormal.z);
 
-        // 플레이어에서 클릭 지점까지 길을 찾습니다(언리얼 SimpleMoveToLocation → FindPathSync). 따라 걷기는 B3가 맡습니다.
+        // 플레이어에서 클릭 지점까지 길을 찾습니다(언리얼 SimpleMoveToLocation → FindPathSync).
         Engine::UNavigationSystemBase* Navigation{World->GetNavigationSystem()};
-        const std::optional<FVector> Start{GetPlayerLocation()};
+        Engine::AActor* Player{GetPlayerActor()};
 
-        if (Navigation == nullptr || !Start) {
+        if (Navigation == nullptr || Player == nullptr) {
             MACAW_LOG(LogGameViewport, Warning, "Cannot find a path: {}", Navigation == nullptr ? "no navigation system" : "no player");
 
             return;
         }
 
-        // 에이전트 크기는 아직 기본값(반경 0.4m, 키 1.8m)입니다. 폰의 이동 컴포넌트 값은 B3에서 연결합니다.
-        mCursorPath = Navigation->FindPathSync(Engine::FNavAgentProperties{}, Engine::FPathFindingQuery{*Start, Hit.mLocation});
+        const FVector Start{Player->GetActorLocation()};
+        mCursorPath = Navigation->FindPathSync(MakeAgentProperties(*Player), Engine::FPathFindingQuery{Start, Hit.mLocation});
 
         const Index_t PointCount{mCursorPath->mPath != nullptr ? mCursorPath->mPath->mPathPoints.size() : 0};
         MACAW_LOG(LogGameViewport, Log, "Path ({:.2f}, {:.2f}, {:.2f}) -> ({:.2f}, {:.2f}, {:.2f}): {}, {} points",
-                  Start->x, Start->y, Start->z, Hit.mLocation.x, Hit.mLocation.y, Hit.mLocation.z, ToString(mCursorPath->mResult), PointCount);
+                  Start.x, Start.y, Start.z, Hit.mLocation.x, Hit.mLocation.y, Hit.mLocation.z, ToString(mCursorPath->mResult), PointCount);
+
+        // 찾은 길을 플레이어의 경로 따라가기에 넘깁니다. 진행 중이던 이동은 RequestMove가 Aborted로 끝냅니다.
+        Engine::UPathFollowingComponent* PathFollowing{FindComponent<Engine::UPathFollowingComponent>(*Player)};
+
+        if (PathFollowing == nullptr) {
+            MACAW_LOG(LogGameViewport, Warning, "Cannot follow the path: player has no UPathFollowingComponent");
+
+            return;
+        }
+
+        // 길을 못 찾았으면 이전 목적지로 계속 가지 않도록 멈춥니다(새 클릭이 이전 이동을 취소).
+        if (mCursorPath->mResult != Engine::ENavigationQueryResult::Success || !PathFollowing->RequestMove(mCursorPath->mPath)) {
+            PathFollowing->AbortMove();
+        }
     }
 
     const std::optional<Engine::FHitResult>& Engine::FGameViewportClient::GetCursorHit() const {
@@ -190,15 +238,25 @@ namespace Engine {
     }
 
     std::optional<FVector> Engine::FGameViewportClient::GetPlayerLocation() const {
+        const Engine::AActor* Player{GetPlayerActor()};
+
+        if (Player == nullptr) {
+            return std::nullopt;
+        }
+
+        return Player->GetActorLocation();
+    }
+
+    Engine::AActor* Engine::FGameViewportClient::GetPlayerActor() const {
         const Engine::UWorld* World{mEngine != nullptr ? mEngine->GetWorld(mWorld) : nullptr};
 
         if (World == nullptr) {
-            return std::nullopt;
+            return nullptr;
         }
 
         // 1) 카메라 매니저가 따라가는 액터(CalcSceneView가 먼저 쓰는 시점과 같은 대상)
         const Engine::APlayerCameraManager* CameraManager{World->GetPlayerCameraManager()};
-        const Engine::AActor* Player{CameraManager != nullptr ? CameraManager->GetViewTarget() : nullptr};
+        Engine::AActor* Player{CameraManager != nullptr ? CameraManager->GetViewTarget() : nullptr};
 
         // 2) 없으면 활성 카메라를 가진 액터
         if (Player == nullptr) {
@@ -206,11 +264,7 @@ namespace Engine {
             Player = Camera != nullptr ? Camera->GetOwner() : nullptr;
         }
 
-        if (Player == nullptr) {
-            return std::nullopt;
-        }
-
-        return Player->GetActorLocation();
+        return Player;
     }
 
     bool Engine::FGameViewportClient::ShouldShowMouseCursor() const {
