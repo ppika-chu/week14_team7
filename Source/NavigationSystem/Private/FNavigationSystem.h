@@ -28,6 +28,7 @@ namespace NavigationSystem {
         void DrawDebugNavigation(Engine::UWorld& World) override;
     private:
         bool BuildNavMesh(const Engine::FNavAgentProperties& Agent);
+        void InvalidatePaths();
 
     private:
         Engine::UWorld* mWorld{};

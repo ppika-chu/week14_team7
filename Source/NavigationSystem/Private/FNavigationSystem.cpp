@@ -27,14 +27,8 @@ void NavigationSystem::FNavigationSystem::InitializeForWorld(Engine::UWorld& Wor
 
 void NavigationSystem::FNavigationSystem::CleanUp()
 {
-	for (const auto& Path : mIssuedPaths) {
-		const Engine::FNavPathSharedPtr Locked = Path.lock();
-		if (Locked) {
-			Locked->Invalidate();
-		}
-	}
+	InvalidatePaths();
 
-	mIssuedPaths.clear();
 	mWorld = nullptr;
 	mRunMode = Engine::ENavigationSystemRunMode::Invalid;
 
@@ -220,6 +214,8 @@ bool NavigationSystem::FNavigationSystem::BuildNavMesh(const Engine::FNavAgentPr
 {
 	if (mWorld == nullptr) return false;
 
+	InvalidatePaths();
+
 	rcFreeCompactHeightfield(mCompact);
 	mCompact = rcAllocCompactHeightfield();
 	if (mCompact == nullptr) return false;
@@ -253,4 +249,16 @@ bool NavigationSystem::FNavigationSystem::BuildNavMesh(const Engine::FNavAgentPr
 
 	mNavMeshBuilt = true;
 	return true;
+}
+
+void NavigationSystem::FNavigationSystem::InvalidatePaths()
+{
+	for (const auto& Path : mIssuedPaths) {
+		const Engine::FNavPathSharedPtr Locked = Path.lock();
+		if (Locked) {
+			Locked->Invalidate();
+		}
+	}
+
+	mIssuedPaths.clear();
 }
