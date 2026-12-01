@@ -15,8 +15,12 @@
 #include "Core/Math/FRay.h"
 #include "Engine/FSceneViewFamily.h"
 #include "Engine/FPrimitiveDrawInterface.h"
+#include "Core/Literals.h"
 #include "Engine/PhysicsBodyDrawing.h"
 #include "RenderCore/IRendererModule.h"
+
+#include <algorithm>
+#include <cmath>
 
 namespace Engine {
 
@@ -26,6 +30,30 @@ namespace Engine {
 
         /** @brief 커서 피킹 레이의 최대 거리(m)입니다. 화면에 보이는 먼 지형까지 닿도록 넉넉히 잡습니다. */
         constexpr float CursorTraceDistance{10000.0f};
+
+        /**
+         * @brief 클릭한 지형 지점에 면을 따라 눕힌 고리를 그립니다(언리얼 Top Down 템플릿의 클릭 커서 표시).
+         * @details 크기를 카메라 거리에 비례시켜 멀리 찍어도 화면에서 비슷한 크기로 보입니다.
+         *          예: 카메라에서 50m 떨어진 지점이면 고리 반지름 1m입니다.
+         * @param[in,out] Draw 이번 프레임 도형을 쌓을 그리기 목록입니다.
+         * @param[in] Hit 클릭한 지형 지점입니다.
+         * @param[in] CameraLocation 크기를 정할 카메라 위치입니다.
+         */
+        void DrawCursorHit(Engine::FPrimitiveDrawInterface& Draw, const Engine::FHitResult& Hit, const FVector& CameraLocation) {
+            using namespace Core::Literals;
+
+            const FVector Color{1.0f, 0.85f, 0.1f};
+            const float Size{std::max(Hit.mLocation.Distance(CameraLocation) * 0.02f, 0.1f)};
+            const FVector& Normal{Hit.mNormal};
+
+            // 노멀에 수직인 두 축. 노멀이 거의 위쪽(Z)이면 X축을 기준으로 잡아 외적이 0이 되지 않게 합니다.
+            const FVector Reference{std::abs(Normal.z) < 0.99f ? FVector{0.0f, 0.0f, 1.0f} : FVector{1.0f, 0.0f, 0.0f}};
+            const FVector AxisU{Normal.Cross(Reference).Normalized()};
+            const FVector AxisV{Normal.Cross(AxisU)};
+
+            // 경사면이어도 면을 따라 눕습니다. 지면에 묻히지 않게 깊이 검사를 끕니다.
+            Draw.DrawArc(Hit.mLocation, AxisU, AxisV, Core::FLength::FromBase(Size), 0_rad, 1_turn, Color, false, 2.0f);
+        }
 
     }
 
@@ -165,6 +193,11 @@ namespace Engine {
 
         Engine::FSceneViewFamily Family{World->GetScene(), Viewport->GetRenderTarget(), View, nullptr};
         Family.mShowFlags.mDepthOfField = mShowDepthOfField;
+
+        // 저장한 클릭 지점을 매 프레임 그립니다. 월드 디버그 목록은 프레임 끝에 비워지므로 여기서 다시 쌓습니다.
+        if (mCursorHit) {
+            DrawCursorHit(World->GetDebugDraw(), *mCursorHit, View.mLocation);
+        }
 
         const Engine::FPrimitiveDrawInterface& DebugDraw{World->GetDebugDraw()};
         Engine::FPrimitiveDrawInterface PhysicsOverlay{};
