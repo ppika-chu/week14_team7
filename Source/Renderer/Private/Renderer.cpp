@@ -453,6 +453,9 @@ namespace Renderer {
             Core::ErrorHandler::Fatal("Renderer", "Invalid scene view family");
         }
 
+        // 지형 LOD·크랙 방지 마스크를 이 뷰의 카메라로 한 번 정합니다. 그림자 패스와 불투명 패스가 같은 값을 읽습니다.
+        Renderer::FLandscapeResources::UpdateLods(*Scene, Family.mView, mLandscapeLodSettings, Family.mShowFlags.mLandscapeStitching);
+
         ID3D11ShaderResourceView* Empty{};
 
         mContext->PSSetShaderResources(0, 1, &Empty);
@@ -513,6 +516,20 @@ namespace Renderer {
 
         if (Family.mShowFlags.mSky && !Family.mView.mOrthographic && Family.mViewMode != Engine::EViewMode::Wireframe && !Visualization) {
             mStats.mDrawCalls += mSkyResources->Render(mDevice.Get(), mContext.Get(), SceneTarget, Family.mView, *Scene, Family.mPreviewSky);
+        }
+
+        // 지형 디버그 오버레이(A4): 조명이 끝난 장면 색 위에, 깊이는 읽기만 하며 LOD 색·와이어프레임을 덧그립니다.
+        if (!PhysicsBodies && (Family.mShowFlags.mLandscapeLODColoration || Family.mShowFlags.mLandscapeWireframe)) {
+            mContext->OMSetRenderTargets(1, &SceneTarget.mColor, SceneTarget.mDepth);
+            mContext->RSSetViewports(1, &SceneTarget.mViewport);
+            mViewBuffer.Update(mContext.Get(), Family.mView.mViewProjection);
+            mViewBuffer.Bind(mContext.Get(), RenderCore::EShaderStage::Vertex, 1);
+            mStats.mDrawCalls += mLandscapeResources->RenderDebug(mContext.Get(), *Scene, Family);
+
+            // 뒤에 오는 그리드·반투명 패스가 기대하는 기본 상태로 되돌립니다.
+            mContext->RSSetState(mRasterizer.Get());
+            mContext->OMSetBlendState(nullptr, nullptr, 0xFFFFFFFF);
+            mContext->OMSetDepthStencilState(nullptr, 0);
         }
 
         // 그리드는 반투명 패스보다 먼저 그립니다. 깊이 기반 시각화에서는 후처리가 색상을 덮어쓰므로 그 뒤에 그립니다.
@@ -743,6 +760,20 @@ namespace Renderer {
     }
 
     /**
+     * @brief 콘솔에서 조절하는 지형 LOD 문턱값을 반환합니다.
+     */
+    RenderCore::FLandscapeLodSettings Renderer::FRenderer::GetLandscapeLodSettings() const {
+        return mLandscapeLodSettings;
+    }
+
+    /**
+     * @brief 콘솔에서 조절하는 지형 LOD 문턱값을 변경합니다.
+     */
+    void Renderer::FRenderer::SetLandscapeLodSettings(const RenderCore::FLandscapeLodSettings& Settings) {
+        mLandscapeLodSettings = Settings;
+    }
+
+    /**
      * @brief 변경된 셰이더를 다시 컴파일하고 필요한 GPU 셰이더를 갱신합니다.
      */
     bool Renderer::FRenderer::ReloadChangedShaders() {
@@ -938,6 +969,10 @@ namespace Renderer {
         }
 
         if (!Compile("Grid.hlsl", "VertexMain", "vs_5_0", VertexCode) || !Compile("Grid.hlsl", "PixelMain", "ps_5_0", PixelCode) || !mGridResources->CreateShaders(mDevice.Get(), VertexCode->GetByteCode(), PixelCode->GetByteCode())) {
+            return false;
+        }
+
+        if (!Compile("LandscapeDebug.hlsl", "VertexMain", "vs_5_0", VertexCode) || !Compile("LandscapeDebug.hlsl", "PixelMain", "ps_5_0", PixelCode) || !mLandscapeResources->CreateShaders(mDevice.Get(), VertexCode->GetByteCode(), PixelCode->GetByteCode())) {
             return false;
         }
 

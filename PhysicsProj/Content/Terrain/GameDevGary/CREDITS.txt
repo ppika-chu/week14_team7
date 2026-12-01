@@ -1,0 +1,12 @@
+Source: "50 Free .PNG Heightmaps for Unreal Engine" by GameDevGary
+URL: https://gamedevgary.itch.io/5-free-terrain-heightmaps
+License: CC0 (free for personal and commercial use; the author asks not to resell the files as-is)
+
+Changes: the 512 versions (505x505, 16-bit grayscale) were resampled with bilinear
+interpolation to 513x513 (64 x 8 + 1) so they load as 8 x 8 Macaw landscape components.
+Height values were kept as-is (not rescaled).
+
+GDG_Island513.png     <- Heightmap_08_Island.png
+GDG_Mountains513.png  <- Heightmap_01_Mountains.png
+GDG_Alien513.png      <- Heightmap_10_Alien.png
+GDG_Canyon513.png     <- Heightmap_06_Canyon.png

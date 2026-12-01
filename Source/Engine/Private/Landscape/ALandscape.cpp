@@ -74,10 +74,18 @@ namespace Engine {
 
     /**
      * @brief 하이트맵 경로를 바꾸고 다시 읽습니다. 형식 검사는 UStaticMeshComponent::SetMeshPath와 같습니다.
+     * @details 텍스처 선택 칸이 돌려준 에셋 경로는 원본으로 바꿉니다. 예: "Terrain/Hallasan129.png.masset" → "Terrain/Hallasan129.png".
+     *          가져온 텍스처는 8bit일 수 있어, 높이는 항상 원본 PNG(16bit)에서 읽습니다.
      */
-    bool Engine::ALandscape::SetHeightmapPath(const Core::FString& Path) {
-        if (Path.find('\0') != Core::FString::npos) {
+    bool Engine::ALandscape::SetHeightmapPath(const Core::FString& InPath) {
+        if (InPath.find('\0') != Core::FString::npos) {
             return false;
+        }
+
+        Core::FString Path{InPath};
+
+        if (Core::FilePath::ToLowerExtension(Core::FilePath::FromUtf8(Path)) == L".masset") {
+            Path.resize(Path.size() - 7);
         }
 
         const std::filesystem::path FilePath{Core::FilePath::FromUtf8(Path)};
@@ -108,13 +116,14 @@ namespace Engine {
 
     /**
      * @brief 예: 8m 입력 → 스케일 Z = 8 / 512 ≈ 0.0156. 저장되는 값은 스케일 Z 하나입니다.
+     * @details PIE 복제는 이 값도 복사하는데, 그때는 루트 컴포넌트가 아직 연결되지 않았습니다.
+     *          스케일 Z는 루트 컴포넌트의 변환으로 따로 복사되므로, 루트가 없으면 아무것도 하지 않고 성공으로 둡니다.
      */
     bool Engine::ALandscape::SetHeightRange(float HeightRange) {
         if (!std::isfinite(HeightRange) || HeightRange <= 0.0f) {
             return false;
         }
 
-        // PIE 복제는 이 값도 복사하는데, 그때는 루트 컴포넌트가 아직 없습니다. 스케일 Z는 루트 변환으로 따로 복사되므로 성공으로 둡니다.
         if (GetRootComponent() == nullptr) {
             return true;
         }

@@ -38,6 +38,19 @@ namespace RenderCore {
     }
 
     /**
+     * @brief 콘솔에서 조절하는 지형 LOD 문턱값을 반환합니다.
+     */
+    RenderCore::FLandscapeLodSettings RenderCore::IRendererModule::GetLandscapeLodSettings() const {
+        return {};
+    }
+
+    /**
+     * @brief 콘솔에서 조절하는 지형 LOD 문턱값을 변경합니다.
+     */
+    void RenderCore::IRendererModule::SetLandscapeLodSettings(const RenderCore::FLandscapeLodSettings&) {
+    }
+
+    /**
      * @brief 폰트 메트릭으로 텍스트의 로컬 평면 경계를 계산합니다.
      */
     bool RenderCore::IRendererModule::GetTextBounds(const Core::FString&, FVector2&, FVector2&) const {

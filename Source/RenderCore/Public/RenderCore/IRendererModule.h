@@ -8,6 +8,7 @@
 
 #include "RenderCore/FShadowAtlasView.h"
 #include "RenderCore/FShadowSettings.h"
+#include "RenderCore/FLandscapeLodSettings.h"
 
 #include "Core/ReflectionMacros.h"
 #include "RenderCore/FRenderStats.h"
@@ -188,6 +189,18 @@ namespace RenderCore {
          * @param[in] Settings 다음 뷰부터 적용할 그림자 렌더링 옵션입니다.
          */
         virtual void SetShadowSettings(const RenderCore::FShadowSettings& Settings);
+
+        /**
+         * @brief 콘솔에서 조절하는 지형 LOD 문턱값을 반환합니다.
+         * @return 현재 지형 LOD 문턱값의 사본입니다.
+         */
+        virtual RenderCore::FLandscapeLodSettings GetLandscapeLodSettings() const;
+
+        /**
+         * @brief 콘솔에서 조절하는 지형 LOD 문턱값을 변경합니다.
+         * @param[in] Settings 다음 뷰부터 적용할 지형 LOD 문턱값입니다.
+         */
+        virtual void SetLandscapeLodSettings(const RenderCore::FLandscapeLodSettings& Settings);
 
         /**
          * @brief 변경된 셰이더를 다시 컴파일하고 필요한 GPU 셰이더를 갱신합니다.

@@ -91,14 +91,19 @@ namespace Engine {
         bool mAxes{true};
 
         /**
-         * @brief 지형을 와이어 프레임으로 표시할지?
+         * @brief 조명된 지형 위에 지금 LOD의 삼각형 선을 파란색으로 덧그릴지 나타냅니다(언리얼 Landscape.DebugViewMode 6, WireframeOnTop).
          */
         bool mLandscapeWireframe{};
 
         /**
-         * @brief 지형 LOD 단계를 색으로 구분해 표시할지? 
+         * @brief 지형 컴포넌트를 LOD 색(0 흰색, 1 빨강, 2 초록, 3 파랑)으로 반투명하게 덧칠할지 나타냅니다(언리얼 Landscape.DebugViewMode 5).
          */
-        bool mLODColoration{};
+        bool mLandscapeLODColoration{};
+
+        /**
+         * @brief 이웃과 LOD가 다른 경계를 거친 쪽에 맞춰 이어 붙일지(크랙 방지 마스크) 나타냅니다. 끄면 마스크를 0으로 두어 틈을 확인할 수 있습니다.
+         */
+        bool mLandscapeStitching{true};
 
         /**
          * @brief 내비메시 표시 여부?
