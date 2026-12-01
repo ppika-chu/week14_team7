@@ -24,6 +24,17 @@ FBox::FBox(const FVector& Minimum, const FVector& Maximum)
  * @brief 광선이 최대 거리 이내에서 축 정렬 경계 상자와 교차하는지 검사합니다.
  */
 bool FBox::Intersects(const FRay& Ray, float MaximumDistance) const {
+    float Entry{};
+    float Exit{};
+
+    return Intersects(Ray, MaximumDistance, Entry, Exit);
+}
+
+/**
+ * @brief 슬랩 방식으로 축마다 들어가고 나가는 t를 구해, 가장 늦게 들어가는 t와 가장 먼저 나가는 t를 씁니다.
+ * @details 예: 상자 (0,0,0)~(10,10,10), 광선 (-5, 5, 5) 방향 (1, 0, 0)이면 Entry 5, Exit 15입니다.
+ */
+bool FBox::Intersects(const FRay& Ray, float MaximumDistance, float& Entry, float& Exit) const {
     const __m128 Origin{Ray.mOrigin.mValue};
     const __m128 Direction{Ray.mDirection.mValue};
     const __m128 Minimum{mMinimum.mValue};
@@ -42,10 +53,17 @@ bool FBox::Intersects(const FRay& Ray, float MaximumDistance) const {
     const __m128 Near{_mm_or_ps(_mm_andnot_ps(Parallel, _mm_min_ps(First, Second)), _mm_and_ps(Parallel, _mm_set1_ps(-std::numeric_limits<float>::max())))};
     const __m128 Far{_mm_or_ps(_mm_andnot_ps(Parallel, _mm_max_ps(First, Second)), _mm_and_ps(Parallel, _mm_set1_ps(std::numeric_limits<float>::max())))};
 
-    const float Entry{std::max({0.0f, Core::Math::Simd::Extract<0>(Near), Core::Math::Simd::Extract<1>(Near), Core::Math::Simd::Extract<2>(Near)})};
-    const float Exit{std::min({MaximumDistance, Core::Math::Simd::Extract<0>(Far), Core::Math::Simd::Extract<1>(Far), Core::Math::Simd::Extract<2>(Far)})};
+    const float Enter{std::max({0.0f, Core::Math::Simd::Extract<0>(Near), Core::Math::Simd::Extract<1>(Near), Core::Math::Simd::Extract<2>(Near)})};
+    const float Leave{std::min({MaximumDistance, Core::Math::Simd::Extract<0>(Far), Core::Math::Simd::Extract<1>(Far), Core::Math::Simd::Extract<2>(Far)})};
 
-    return Entry <= Exit;
+    if (Enter > Leave) {
+        return false;
+    }
+
+    Entry = Enter;
+    Exit = Leave;
+
+    return true;
 }
 
 /**

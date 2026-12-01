@@ -411,6 +411,11 @@ function World.FindActor(Name) end
 ---@return MacawRaycastHit
 function World.Raycast(Origin, Direction, Ignored) end
 
+---Hit on the landscape under the visible mouse cursor (Unreal GetHitResultUnderCursor). Nil when the cursor is hidden or misses.
+---@param MaxDistance? number Defaults to 10000 m.
+---@return MacawHitResult?
+function World.GetHitResultUnderCursor(MaxDistance) end
+
 ---@param Value MacawActor
 ---@return boolean
 function World.SetActiveCamera(Value) end
@@ -473,3 +478,10 @@ function Input.WasPressed(KeyCode) end
 ---@return number X
 ---@return number Y
 function Input.GetMouseDelta() end
+
+---클릭 이동처럼 커서가 필요할 때 true. 기본값 false는 마우스를 캡처해 시점 조작에 씁니다.
+---@param Show boolean
+function Input.SetShowMouseCursor(Show) end
+
+---@return boolean
+function Input.ShouldShowMouseCursor() end

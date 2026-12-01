@@ -7,6 +7,8 @@
 #include "Core/Types.h"
 #include "Editor/FEditorViewportClient.h"
 #include "Engine/Component/UCameraComponent.h"
+#include "Engine/Collision/FHitResult.h"
+#include "Engine/Landscape/ALandscape.h"
 #include "Engine/Component/UHeightFogComponent.h"
 #include "Engine/Component/UWindSourceComponent.h"
 #include "Engine/Component/UDecalComponent.h"
@@ -64,6 +66,31 @@
 using namespace Core::Literals;
 
 namespace Editor {
+
+    namespace {
+
+        /**
+         * @brief 광선이 메시나 지형 중 먼저 닿는 표면 위치를 구합니다. 에셋·액터를 끌어다 놓을 자리입니다.
+         * @details UWorld::Raycast가 메시와 지형을 함께 검사합니다.
+         *          예: 메시가 8m, 지형이 5m에 있으면 지형 위, 지형이 12m면 메시 위에 놓습니다.
+         * @param[in] World 검사할 월드입니다.
+         * @param[in] Ray 커서 아래 월드 광선입니다.
+         * @param[out] Location 닿은 표면 위치입니다. 닿지 않으면 바꾸지 않습니다.
+         * @return 메시나 지형에 닿으면 true입니다.
+         */
+        bool RaycastPlacementSurface(const Engine::UWorld& World, const FRay& Ray, FVector& Location) {
+            Engine::FWorldHit Hit{};
+
+            if (!World.Raycast(Ray, Hit)) {
+                return false;
+            }
+
+            Location = Hit.mPosition;
+
+            return true;
+        }
+
+    }
 
     /**
      * @brief FEditorViewportClient의 초기 상태와 전달받은 의존성을 구성합니다.
@@ -1174,6 +1201,20 @@ namespace Editor {
                 continue;
             }
 
+            // 지형 조각에는 CPU 메시가 없어 RaycastMesh로는 맞지 않습니다. 하이트맵 레이캐스트로 검사하고 지형 액터를 고릅니다.
+            // 지금까지 찾은 가장 가까운 거리까지만 검사해, 지형 앞에 있는 메시가 먼저 맞으면 그 메시가 남습니다.
+            if (const auto* Landscape{CoreUObject::Cast<Engine::ALandscape>(Actor.get())}; Landscape != nullptr) {
+                constexpr float LandscapePickDistance{10000.0f};
+                Engine::FHitResult Hit{};
+
+                if (mShowFlags.mPrimitives && !Actor->IsPendingDestroy() && Landscape->Raycast(Ray, std::min(Closest, LandscapePickDistance), Hit)) {
+                    Closest = Hit.mDistance.GetBase();
+                    Result = {Engine::EHitProxyType::Object, CoreUObject::MakeObjectRef(Actor)};
+                }
+
+                continue;
+            }
+
             Engine::FPrimitiveSceneProxy Icon{};
 
             if (TryCreateActorIcon(*Actor, Icon) && Engine::RaycastMesh(&Engine::GetPrimitiveMesh(Engine::EPrimitiveType::Plane), Engine::MakeSpriteWorld(Icon.mWorld, *Icon.mSprite, View), Ray, Closest)) {
@@ -1302,14 +1343,9 @@ namespace Editor {
             return false;
         }
 
-        Engine::FWorldHit Hit{};
         FVector Location{mViewType == Editor::EEditorViewportType::Perspective ? Ray.mOrigin + Ray.mDirection * (6_m).GetBase() : mOrbitPivot};
-        const bool OnSurface{World->Raycast(Ray, Hit)};
+        const bool OnSurface{RaycastPlacementSurface(*World, Ray, Location)};
         const bool OnGround{!OnSurface && Core::Math::IntersectPlane(Ray, mViewType == Editor::EEditorViewportType::Perspective ? FVector{} : mOrbitPivot, mViewType == Editor::EEditorViewportType::Perspective ? FVector{0.0f, 0.0f, 1.0f} : View.mForward, Location)};
-
-        if (OnSurface) {
-            Location = Hit.mPosition;
-        }
 
         Core::FString Error{};
         Asset::FAssetManager* Assets{Project->GetAssets()};
@@ -1515,11 +1551,8 @@ namespace Editor {
         }
 
         FVector Location{mViewType == Editor::EEditorViewportType::Perspective ? Ray.mOrigin + Ray.mDirection * (6_m).GetBase() : mOrbitPivot};
-        Engine::FWorldHit Hit{};
 
-        if (World->Raycast(Ray, Hit)) {
-            Location = Hit.mPosition;
-        } else {
+        if (!RaycastPlacementSurface(*World, Ray, Location)) {
             Core::Math::IntersectPlane(Ray, mViewType == Editor::EEditorViewportType::Perspective ? FVector{} : mOrbitPivot, mViewType == Editor::EEditorViewportType::Perspective ? FVector{0.0f, 0.0f, 1.0f} : View.mForward, Location);
         }
 

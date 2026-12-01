@@ -146,7 +146,8 @@ local function UpdateControls()
             StartAction("Sword_Attack")
         elseif Input.WasPressed(Key.K) then
             StartAction("Spell_Simple_Shoot")
-        elseif Input.WasPressed(Key.MouseLeft) then
+        elseif Input.WasPressed(Key.MouseLeft) and not Input.ShouldShowMouseCursor() then
+            -- 커서가 보이면 왼쪽 클릭은 클릭 이동(지형 피킹)에 쓰므로 펀치하지 않습니다.
             StartAction(State.mAim and "Pistol_Shoot" or (State.mAlternatePunch and "Punch_Cross" or "Punch_Jab"))
             State.mAlternatePunch = not State.mAlternatePunch
         end
@@ -167,6 +168,12 @@ local function MovePlayer(Step)
         Direction = Direction:Normalized()
     end
 
+    -- 클릭 이동은 엔진(UPathFollowingComponent → CharacterMovement)이 걷게 합니다. 여기서는 키를 누르면 취소만 합니다.
+    local PathFollowing = State.mPathFollowing
+    if PathFollowing and Direction:LengthSquared() > 0.0001 and PathFollowing:IsFollowingPath() then
+        PathFollowing:AbortPathMove()
+    end
+
     local Sprint = Input.IsDown(Key.Shift) or Input.IsDown(Key.LeftShift) or Input.IsDown(Key.RightShift)
     local Scale = State.mSwim and Settings.SwimScale or ((State.mCrouch or State.mAim or Input.IsDown(Key.Z)) and Settings.WalkScale or (Sprint and Settings.SprintScale or 1))
     local Rolling = State.mBusy == "Action" and State.mActionName == "Roll"
@@ -182,8 +189,18 @@ local function MovePlayer(Step)
         end
     end
 
-    if State.mAim or (not Blocked and not Rolling and Direction:LengthSquared() > 0.0001) then
-        local Target = State.mAim and State.mYaw or math.atan2(Direction.y, Direction.x)
+    -- 키 입력이 없으면 실제로 움직이는 방향(클릭 이동 등)을 바라봅니다(언리얼 bOrientRotationToMovement). 0.5 m/s 이하는 무시합니다.
+    local Facing = Direction
+    if Facing:LengthSquared() <= 0.0001 then
+        local Moving = State.mMovement:GetVelocity()
+        local Horizontal = Vector.new(Moving.x, Moving.y, 0)
+        if Horizontal:LengthSquared() > 0.25 then
+            Facing = Horizontal
+        end
+    end
+
+    if State.mAim or (not Blocked and not Rolling and Facing:LengthSquared() > 0.0001) then
+        local Target = State.mAim and State.mYaw or math.atan2(Facing.y, Facing.x)
         local Turn = WrapAngle(Target - State.mFacing)
         local MaxTurn = Settings.TurnSpeed * Step
         State.mFacing = WrapAngle(State.mFacing + Clamp(Turn, -MaxTurn, MaxTurn))
@@ -228,6 +245,8 @@ function BeginPlay()
     State.mMovement = assert(Actor:GetComponentByClass("UCharacterMovementComponent"), "The third person character needs a CharacterMovement component.")
     State.mBaseSpeed = State.mMovement:GetMaxWalkSpeed()
     State.mSpawn = Actor:GetActorTransform()
+    -- 없어도 됩니다. 붙어 있으면 클릭 이동을 씁니다.
+    State.mPathFollowing = Actor:GetComponentByClass("UPathFollowingComponent")
 
     ResetPlayer()
     UpdateCamera(0)

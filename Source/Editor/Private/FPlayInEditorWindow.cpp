@@ -76,7 +76,8 @@ namespace Editor {
         Factory->MakeWindowAssociation(mPlatform.GetWindowHandle(), DXGI_MWA_NO_ALT_ENTER);
         mWidth = Description.BufferDesc.Width;
         mHeight = Description.BufferDesc.Height;
-        mInputCaptured = CaptureInput;
+        mInputFocused = CaptureInput;
+        mInputCaptured = false;
         mPlatform.Show();
         mPlatform.Activate();
 
@@ -88,6 +89,7 @@ namespace Editor {
         mSwapChain.Reset();
         mPlatform.Shutdown();
         mRenderer = nullptr;
+        mInputFocused = false;
         mInputCaptured = false;
     }
 
@@ -144,23 +146,34 @@ namespace Editor {
         return mPlatform.IsRunning() && !mCloseRequested;
     }
 
-    bool FPlayInEditorWindow::IsInputCaptured() {
+    bool FPlayInEditorWindow::UpdateInputFocus(bool ShowCursor) {
         const Core::FInput& Input{mPlatform.GetInput()};
 
         if (!Input.IsFocused() || (Input.IsDown(Core::EKey::Shift) && Input.WasPressed(Core::EKey::F1))) {
-            mInputCaptured = false;
+            mInputFocused = false;
         } else if (Input.WasPressed(Core::EKey::MouseLeft)) {
-            mInputCaptured = true;
+            mInputFocused = true;
         }
 
-        if (mInputCaptured) {
+        if (mInputFocused && !ShowCursor) {
             const RECT Bounds{0, 0, static_cast<LONG>(mPlatform.GetWidth()), static_cast<LONG>(mPlatform.GetHeight())};
             mInputCaptured = mPlatform.CaptureMouse(Bounds);
         } else {
+            mInputCaptured = false;
             mPlatform.ReleaseMouseCapture();
         }
 
-        return mInputCaptured;
+        return mInputFocused;
+    }
+
+    std::optional<Engine::FGameViewportCursor> FPlayInEditorWindow::GetCursor() const {
+        if (!mInputFocused || mInputCaptured) {
+            return std::nullopt;
+        }
+
+        const FVector2 Size{static_cast<float>(mPlatform.GetWidth()), static_cast<float>(mPlatform.GetHeight())};
+
+        return Engine::FGameViewportClient::MakeCursor(mPlatform.GetInput().GetMousePosition(), {}, Size, Size);
     }
 
     Core::FInput& FPlayInEditorWindow::GetInput() {
@@ -168,6 +181,7 @@ namespace Editor {
     }
 
     void FPlayInEditorWindow::ReleaseInput() {
+        mInputFocused = false;
         mInputCaptured = false;
         mPlatform.ReleaseMouseCapture();
     }

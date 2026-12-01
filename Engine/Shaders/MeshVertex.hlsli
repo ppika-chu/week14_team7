@@ -1,5 +1,10 @@
 #include "LightingCommon.hlsli"
 
+#if defined(MACAW_LANDSCAPE) && defined(LIGHTING_MODEL_GOURAUD)
+#define MACAW_LANDSCAPE_VERTEX
+#include "LandscapeMaterial.hlsli"
+#endif
+
 /**
  * @brief 메시 객체의 월드·역월드 행렬과 UV 상수입니다.
  */
@@ -152,7 +157,9 @@ FPixelInput BuildPixelInput(FMeshVertexInput Input) {
 #if defined(LIGHTING_MODEL_GOURAUD) && !defined(MACAW_UNLIT) && !defined(WORLD_NORMAL)
     float3 Normal = {Output.mNormal};
 
-#ifdef HAS_NORMAL_MAP
+#if defined(MACAW_LANDSCAPE)
+    Normal = ReadLandscapeNormal(Output, ReadLandscapeWeights(Output.mUV));
+#elif defined(HAS_NORMAL_MAP)
     Normal = MappedNormal(Normal, Output.mTangent, NormalMapTexture.SampleLevel(MaterialSampler, Output.mUV, 0).xyz);
 #endif
 

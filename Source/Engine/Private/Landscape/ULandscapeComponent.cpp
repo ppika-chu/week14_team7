@@ -56,6 +56,11 @@ namespace Engine {
     Engine::FPrimitiveSceneProxy Engine::ULandscapeComponent::CreateSceneProxy() const {
         Engine::FPrimitiveSceneProxy Proxy{Engine::UPrimitiveComponent::CreateSceneProxy()};
         Proxy.mLandscape = mRenderData;
+        if (const auto* Landscape{CoreUObject::Cast<ALandscape>(GetOwner())}) {
+            const auto& Sizes{Landscape->GetTileSizes()};
+            Proxy.mLandscapeTileSizes = {Sizes.mR, Sizes.mG, Sizes.mB, Sizes.mA};
+            Proxy.mLandscapeTextures = Landscape->GetResolvedLayerTextures();
+        }
 
         return Proxy;
     }

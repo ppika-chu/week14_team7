@@ -26,6 +26,10 @@ namespace Renderer {
 #include <span>
 #include <wrl/client.h>
 
+namespace Engine {
+    struct FLandscapeLayerTextures;
+}
+
 namespace Renderer {
 
     /**
@@ -131,8 +135,23 @@ namespace Renderer {
          */
         Uint32 RenderDebug(ID3D11DeviceContext* Context, const Renderer::FScene& Scene, const Engine::FSceneViewFamily& Family) const;
 
+        void BindLayers(
+            ID3D11Device* Device,
+            ID3D11DeviceContext* Context,
+            const Engine::FLandscapeLayerTextures* Textures,
+            const FVector4& TileSizes);
+
     private:
         RenderCore::TIndexBuffer<Uint32> mIndexBuffer{};
+        Microsoft::WRL::ComPtr<ID3D11SamplerState> mSplatSampler{};
+        struct FLayerConstants {
+            FVector4 mTileSizes{};
+            FVector4 mActiveLayers{};
+            FVector4 mActiveNormals{};
+            bool operator==(const FLayerConstants&) const = default;
+        };
+        RenderCore::TConstantBuffer<FLayerConstants> mLayerBuffer{};
+        FLayerConstants mUploadedConstants{};
 
         /**
          * @brief 디버그 오버레이 정점 셰이더입니다.

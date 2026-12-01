@@ -13,6 +13,7 @@
 #include "Engine/Component/UBillboardTextComponent.h"
 #include "Engine/Component/UCameraComponent.h"
 #include "Engine/Component/UCharacterMovementComponent.h"
+#include "Engine/Component/UPathFollowingComponent.h"
 #include "Engine/Component/UPrimitiveComponent.h"
 #include "Engine/Component/UProjectileMovementComponent.h"
 #include "Engine/Component/USimpleVehicleMovementComponent.h"
@@ -507,6 +508,26 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         Transform.mScale = Scale;
         return Scene->SetTransform(Transform);
     };
+    // 클릭 이동(B3): 경로 따라가기가 계산한 속도를 Lua 컨트롤러가 읽어 직접 움직입니다(언리얼 RequestPathMove에 해당).
+    // 경로 따라가기 컴포넌트가 아니면 0 속도·false를 돌려줍니다.
+    Component["GetPathMoveVelocity"] = [](const FLuaComponentRef& Ref) {
+        const auto* PathFollowing{CoreUObject::Cast<Engine::UPathFollowingComponent>(&Ref.Resolve())};
+        return PathFollowing != nullptr ? PathFollowing->GetMoveVelocity() : FVector{};
+    };
+    Component["IsFollowingPath"] = [](const FLuaComponentRef& Ref) {
+        const auto* PathFollowing{CoreUObject::Cast<Engine::UPathFollowingComponent>(&Ref.Resolve())};
+        return PathFollowing != nullptr && PathFollowing->GetStatus() == Engine::EPathFollowingStatus::Moving;
+    };
+    // WASD 같은 직접 입력이 들어오면 클릭 이동을 취소할 때 씁니다(결과는 Aborted).
+    Component["AbortPathMove"] = [](const FLuaComponentRef& Ref) {
+        auto* PathFollowing{CoreUObject::Cast<Engine::UPathFollowingComponent>(&Ref.Resolve())};
+        if (PathFollowing == nullptr) {
+            return false;
+        }
+
+        PathFollowing->AbortMove();
+        return true;
+    };
     Lua["SkeletalMeshComponent"] = Lua.get<sol::table>("Component");
     Lua["CameraComponent"] = Lua.get<sol::table>("Component");
 
@@ -643,6 +664,17 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         }
         return sol::nullopt;
     };
+    // 커서 아래 지형(언리얼 GetHitResultUnderCursor). 커서가 숨겨졌거나 지형에 안 닿으면 nil입니다.
+    // 예: local Hit = World.GetHitResultUnderCursor(); if Hit then print(Hit.Location.z, Hit.Normal.z) end
+    World["GetHitResultUnderCursor"] = [this](sol::optional<float> MaxDistance) -> sol::optional<Engine::FHitResult> {
+        Engine::FHitResult Hit{};
+
+        if (!mWorld.GetHitResultUnderCursor(MaxDistance.value_or(10000.0f), Hit)) {
+            return sol::nullopt;
+        }
+
+        return Hit;
+    };
     World["Raycast"] = [this](const FVector& Origin, const FVector& Direction, const sol::optional<FActorRef>& Ignored) {
         return mWorld.Raycast(Origin, Direction, Ignored ? &Ignored->Resolve() : nullptr);
     };
@@ -700,5 +732,12 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
     Input["GetMouseDelta"] = [this] {
         const auto Delta{mFrameInput.GetMouseDelta(Core::EInputRoute::Game)};
         return std::tuple{Delta.x, Delta.y};
+    };
+    // 클릭 이동처럼 커서가 필요할 때 켭니다. 기본값 false는 마우스를 캡처해 시점 조작에 씁니다. 예: Input.SetShowMouseCursor(true)
+    Input["SetShowMouseCursor"] = [this](bool Show) {
+        mWorld.SetShowMouseCursor(Show);
+    };
+    Input["ShouldShowMouseCursor"] = [this] {
+        return mWorld.ShouldShowMouseCursor();
     };
 }
