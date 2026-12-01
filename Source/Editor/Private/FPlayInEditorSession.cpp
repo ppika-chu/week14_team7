@@ -367,11 +367,18 @@ namespace Editor {
         }
 
         const bool Focused{Playing && (mPlayWindow != nullptr ? mPlayWindow->UpdateInputFocus(ShowCursor) : mViewport->IsPlayInputFocused())};
+        const bool GameInput{Playing && (mPlayWindow != nullptr || AllowInput) && Focused};
 
-        mInput->SetGameInputEnabled(Playing && (mPlayWindow != nullptr || AllowInput) && Focused);
+        mInput->SetGameInputEnabled(GameInput);
 
         if (Playing) {
-            mGameClient.ProcessInput(*mInput, DeltaTime);
+            std::optional<Engine::FGameViewportCursor> Cursor{};
+
+            if (GameInput) {
+                Cursor = mPlayWindow != nullptr ? mPlayWindow->GetCursor() : mViewport->GetPlayCursor();
+            }
+
+            mGameClient.ProcessInput(*mInput, DeltaTime, Cursor);
         }
     }
 

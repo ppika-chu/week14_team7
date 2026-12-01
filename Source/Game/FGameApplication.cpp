@@ -77,15 +77,23 @@ namespace Game {
             Core::FInput& Input{mPlatform.GetInput()};
             Input.SetGameInputEnabled(true);
 
-            // PIE와 같은 규칙: 게임이 커서를 숨기면 포커스가 있는 동안 캡처하고, 커서를 보이면 캡처하지 않습니다.
+            // PIE와 같은 규칙: 게임이 커서를 숨기면 포커스가 있는 동안 캡처하고, 커서를 보이면 클릭 위치를 씁니다.
+            const FVector2 WindowSize{static_cast<float>(mPlatform.GetWidth()), static_cast<float>(mPlatform.GetHeight())};
+
             if (Input.IsFocused() && !mGameClient.ShouldShowMouseCursor()) {
                 mPlatform.CaptureMouse(RECT{0, 0, static_cast<LONG>(mPlatform.GetWidth()), static_cast<LONG>(mPlatform.GetHeight())});
             } else {
                 mPlatform.ReleaseMouseCapture();
             }
 
+            std::optional<Engine::FGameViewportCursor> Cursor{};
+
+            if (Input.IsFocused() && !mPlatform.IsMouseCaptured()) {
+                Cursor = Engine::FGameViewportClient::MakeCursor(Input.GetMousePosition(), {}, WindowSize, WindowSize);
+            }
+
             if (mEngine.GetWorld()->GetPlayState() == Engine::EWorldPlayState::Playing) {
-                mGameClient.ProcessInput(Input, DeltaTime.GetBase());
+                mGameClient.ProcessInput(Input, DeltaTime.GetBase(), Cursor);
             }
 
             mEngine.Tick(DeltaTime, false);

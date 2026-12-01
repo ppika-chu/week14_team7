@@ -166,6 +166,16 @@ namespace Editor {
         return mInputFocused;
     }
 
+    std::optional<Engine::FGameViewportCursor> FPlayInEditorWindow::GetCursor() const {
+        if (!mInputFocused || mInputCaptured) {
+            return std::nullopt;
+        }
+
+        const FVector2 Size{static_cast<float>(mPlatform.GetWidth()), static_cast<float>(mPlatform.GetHeight())};
+
+        return Engine::FGameViewportClient::MakeCursor(mPlatform.GetInput().GetMousePosition(), {}, Size, Size);
+    }
+
     Core::FInput& FPlayInEditorWindow::GetInput() {
         return mPlatform.GetInput();
     }

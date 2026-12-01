@@ -9,6 +9,7 @@
 #include "Editor/FEditorViewportClient.h"
 #include "Core/Input.h"
 #include "Editor/FViewportStatistics.h"
+#include "Engine/FGameViewportClient.h"
 
 #include <functional>
 
@@ -148,6 +149,12 @@ namespace Editor {
         bool IsPlayInputFocused() const;
 
         /**
+         * @brief 게임 입력 포커스가 있고 커서가 보이며 뷰포트 이미지 위에 있을 때의 커서 좌표입니다.
+         * @return 렌더 타깃 픽셀 기준 커서 좌표이며, 캡처 중이거나 뷰포트 밖이면 nullopt입니다.
+         */
+        const std::optional<Engine::FGameViewportCursor>& GetPlayCursor() const;
+
+        /**
          * @brief 게임 월드가 커서를 보이길 원하는지 전달합니다. false면 포커스가 있는 동안 마우스를 캡처합니다.
          * @param[in] Show FGameViewportClient::ShouldShowMouseCursor 결과입니다.
          */
@@ -214,6 +221,11 @@ namespace Editor {
          * @brief PIE 뷰포트가 게임 입력 포커스를 가졌는지 나타냅니다. 커서가 보여도 true일 수 있습니다.
          */
         bool mPlayInputFocused{};
+
+        /**
+         * @brief 이번 프레임의 게임 커서 좌표입니다. DrawContents가 갱신합니다.
+         */
+        std::optional<Engine::FGameViewportCursor> mPlayCursor{};
 
         /**
          * @brief 게임 월드가 커서를 보이길 원하는지입니다. PIE 세션이 매 프레임 전달합니다.

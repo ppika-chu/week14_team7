@@ -79,6 +79,7 @@ namespace Editor {
         mPlayInputCaptured = false;
         mImageSize = {};
         mDrawList = nullptr;
+        mPlayCursor.reset();
         mMouseCaptured = false;
         mViewport.reset();
     }
@@ -142,6 +143,7 @@ namespace Editor {
         mPlayInputCaptured = false;
         mPlayInputFocused = false;
         mPlayInputPending = false;
+        mPlayCursor.reset();
 
         if (mViewport != nullptr) {
             mViewport->SetClient(GetActiveClient());
@@ -155,6 +157,10 @@ namespace Editor {
         return mPlayInputFocused;
     }
 
+    const std::optional<Engine::FGameViewportCursor>& Editor::FEditorViewport::GetPlayCursor() const {
+        return mPlayCursor;
+    }
+
     void Editor::FEditorViewport::SetPlayShowCursor(bool Show) {
         mPlayShowCursor = Show;
     }
@@ -166,6 +172,7 @@ namespace Editor {
     void FEditorViewport::ReleasePlayInput() {
         mPlayInputPending = false;
         mPlayInputFocused = false;
+        mPlayCursor.reset();
         SetPlayInputCaptured(false);
     }
 
@@ -294,6 +301,10 @@ namespace Editor {
                     }
 
                     SetPlayInputCaptured(mPlayInputFocused && !mPlayShowCursor);
+
+                    if (mPlayInputFocused && mPlayShowCursor && Hovered) {
+                        mPlayCursor = Engine::FGameViewportClient::MakeCursor(Input.GetMousePosition(), mImageOrigin, mImageSize, {static_cast<float>(Target->GetWidth()), static_cast<float>(Target->GetHeight())});
+                    }
 
                     return;
                 }

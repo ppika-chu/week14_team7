@@ -11,12 +11,20 @@
 #include "Engine/APlayerCameraManager.h"
 #include "Engine/FSceneViewport.h"
 #include "Core/Input.h"
+#include "Core/Log/Log.h"
+#include "Core/Math/FRay.h"
 #include "Engine/FSceneViewFamily.h"
 #include "Engine/FPrimitiveDrawInterface.h"
 #include "Engine/PhysicsBodyDrawing.h"
 #include "RenderCore/IRendererModule.h"
 
 namespace Engine {
+
+    namespace {
+
+        DEFINE_LOG_CATEGORY_STATIC(LogGameViewport, Log, All);
+
+    }
 
     /**
      * @brief 전달받은 설정과 의존성으로 FGameViewportClient의 초기 상태를 구성합니다.
@@ -74,11 +82,26 @@ namespace Engine {
     /**
      * @brief 게임 뷰포트가 연결된 월드에 프레임 입력을 전달합니다.
      */
-    void Engine::FGameViewportClient::ProcessInput(const Core::FInput& Input, float DeltaTime) {
+    void Engine::FGameViewportClient::ProcessInput(const Core::FInput& Input, float DeltaTime, const std::optional<Engine::FGameViewportCursor>& Cursor) {
         Engine::UWorld* World{mEngine != nullptr ? mEngine->GetWorld(mWorld) : nullptr};
 
-        if (World != nullptr) {
-            World->Input(Input, DeltaTime);
+        if (World == nullptr) {
+            return;
+        }
+
+        World->Input(Input, DeltaTime);
+
+        // 커서가 보이는 상태의 왼쪽 클릭만 월드 레이로 바꿉니다. 캡처 중에는 Cursor가 없습니다.
+        if (!Cursor || !Input.WasPressed(Core::EKey::MouseLeft, Core::EInputRoute::Game)) {
+            return;
+        }
+
+        FRay Ray{};
+
+        if (DeprojectCursor(*Cursor, Ray)) {
+            MACAW_LOG(LogGameViewport, Log, "Cursor ({:.0f}, {:.0f}) / ({:.0f}, {:.0f}) -> ray origin ({:.2f}, {:.2f}, {:.2f}) direction ({:.3f}, {:.3f}, {:.3f})",
+                      Cursor->mPosition.x, Cursor->mPosition.y, Cursor->mViewportSize.x, Cursor->mViewportSize.y,
+                      Ray.mOrigin.x, Ray.mOrigin.y, Ray.mOrigin.z, Ray.mDirection.x, Ray.mDirection.y, Ray.mDirection.z);
         }
     }
 
@@ -86,6 +109,29 @@ namespace Engine {
         const Engine::UWorld* World{mEngine != nullptr ? mEngine->GetWorld(mWorld) : nullptr};
 
         return World != nullptr && World->ShouldShowMouseCursor();
+    }
+
+    /**
+     * @details 예: 이미지가 화면 (100, 50)에서 640×360으로 표시되고 렌더 타깃이 1280×720이면, 마우스 (420, 230)은 (640, 360)입니다.
+     */
+    std::optional<Engine::FGameViewportCursor> Engine::FGameViewportClient::MakeCursor(const FVector2& Mouse, const FVector2& Origin, const FVector2& DisplaySize, const FVector2& TargetSize) {
+        if (DisplaySize.x <= 0.0f || DisplaySize.y <= 0.0f || TargetSize.x <= 0.0f || TargetSize.y <= 0.0f || !Mouse.IsFinite()) {
+            return std::nullopt;
+        }
+
+        const FVector2 Local{Mouse.x - Origin.x, Mouse.y - Origin.y};
+
+        if (Local.x < 0.0f || Local.y < 0.0f || Local.x >= DisplaySize.x || Local.y >= DisplaySize.y) {
+            return std::nullopt;
+        }
+
+        return Engine::FGameViewportCursor{{Local.x * TargetSize.x / DisplaySize.x, Local.y * TargetSize.y / DisplaySize.y}, TargetSize};
+    }
+
+    bool Engine::FGameViewportClient::DeprojectCursor(const Engine::FGameViewportCursor& Cursor, FRay& Ray) const {
+        Engine::FSceneView View{};
+
+        return CalcSceneView(Cursor.mViewportSize, View) && View.Deproject(Cursor.mPosition, Ray);
     }
 
     /**
