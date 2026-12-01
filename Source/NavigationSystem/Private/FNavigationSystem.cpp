@@ -135,6 +135,10 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 {
 	using namespace Core::Literals;
 
+	if (!mNavMeshBuilt) {
+		BuildNavMesh(Engine::FNavAgentProperties{});
+	}
+
 	if (!mNavMesh) return;
 
 	const dtNavMesh* NavMesh = mNavMesh;

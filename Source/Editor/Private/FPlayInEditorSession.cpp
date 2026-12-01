@@ -11,6 +11,7 @@
 #include "Engine/Engine.h"
 #include "Engine/FProject.h"
 #include "Engine/UWorld.h"
+#include "Engine/AI/Navigation/UNavigationSystemBase.h"
 #include "Engine/ULevel.h"
 #include "Engine/AActor.h"
 #include "Engine/Component/UActorComponent.h"
@@ -170,6 +171,10 @@ namespace Editor {
 
             Ready = Ready && mEngine->SetCurrentWorld(mPlayWorld) && World->BeginPlay() && World->GetPlayState() == Engine::EWorldPlayState::Playing && (!Playing || World->GetActiveCamera() != nullptr) && !mStopRequested;
 
+            if (Ready && World->GetNavigationSystem() != nullptr) {
+                World->GetNavigationSystem()->BuildNavigation();
+            }
+
             if (Ready && mOptions.mStartPaused) {
                 Ready = World->SetPaused(true);
             }
@@ -306,7 +311,17 @@ namespace Editor {
         }
 
         if (Playing) {
-            const Editor::FEditorViewportClient* ViewportClient{mViewport->GetClient()};
+            Editor::FEditorViewportClient* ViewportClient{mViewport->GetClient()};
+
+            const Core::FInput* PlayInput{mPlayWindow != nullptr ? &mPlayWindow->GetInput() : (mViewport->IsPlayInputCaptured() ? mInput : nullptr)};
+
+            if (PlayInput != nullptr && PlayInput->WasPressed(Core::EKey::P)) {
+                Engine::FEngineShowFlags Flags{ViewportClient->GetShowFlags()};
+                Flags.mNavigation = !Flags.mNavigation;
+
+                ViewportClient->SetShowFlags(Flags);
+            }
+
             mGameClient.SetDepthOfFieldShowFlag(ViewportClient->GetShowFlags().mDepthOfField);
             mGameClient.SetPhysicsBodiesView(ViewportClient->GetViewMode() == Engine::EViewMode::PhysicsBodies, ViewportClient->GetLineThickness());
             mGameClient.SetNavigationView(ViewportClient->GetShowFlags().mNavigation);
