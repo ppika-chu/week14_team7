@@ -26,6 +26,7 @@ namespace NavigationSystem {
             const Engine::FPathFindingQuery& Query) override;
 
         void DrawDebugNavigation(Engine::UWorld& World) override;
+        void BuildNavigation() override;
     private:
         bool BuildNavMesh(const Engine::FNavAgentProperties& Agent);
         void InvalidatePaths();

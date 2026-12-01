@@ -57,6 +57,8 @@ namespace Engine {
         virtual void DrawDebugNavigation(Engine::UWorld& World) {
             (void)World;
         }
+
+        virtual void BuildNavigation() {}
     };
 
 }

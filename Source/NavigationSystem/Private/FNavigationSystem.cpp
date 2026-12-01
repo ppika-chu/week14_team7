@@ -135,10 +135,6 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 {
 	using namespace Core::Literals;
 
-	if (!mNavMeshBuilt) {
-		BuildNavMesh(Engine::FNavAgentProperties{});
-	}
-
 	if (!mNavMesh) return;
 
 	const dtNavMesh* NavMesh = mNavMesh;
@@ -208,6 +204,12 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 		Engine::DrawDebugSphere(World, Points.front() + FVector{ 0.0f, 0.0f, 0.3f }, 0.3_m, { 1.0f, 0.8f, 0.1f }, true, 2.0f);
 		Engine::DrawDebugSphere(World, Points.back() + FVector{ 0.0f, 0.0f, 0.3f }, 0.3_m, { 1.0f, 0.2f, 0.1f }, true, 2.0f);
 	}
+}
+
+void NavigationSystem::FNavigationSystem::BuildNavigation()
+{
+	mNavMeshBuilt = false;
+	BuildNavMesh(Engine::FNavAgentProperties{});
 }
 
 bool NavigationSystem::FNavigationSystem::BuildNavMesh(const Engine::FNavAgentProperties& Agent)
