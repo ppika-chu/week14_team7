@@ -333,11 +333,17 @@ namespace Engine {
             return nullptr;
         }
 
-        // 1) 카메라 매니저가 따라가는 액터(CalcSceneView가 먼저 쓰는 시점과 같은 대상)
-        const Engine::APlayerCameraManager* CameraManager{World->GetPlayerCameraManager()};
-        Engine::AActor* Player{CameraManager != nullptr ? CameraManager->GetViewTarget() : nullptr};
+        // 1) 입력 대상 액터(언리얼 PlayerController가 조종하는 Pawn). 3인칭 맵은 카메라가 별도 액터(Follow Camera)라
+        //    카메라 쪽을 먼저 보면 캐릭터 대신 카메라 액터를 잡습니다.
+        Engine::AActor* Player{World->GetInputTarget()};
 
-        // 2) 없으면 활성 카메라를 가진 액터
+        // 2) 없으면 카메라 매니저가 따라가는 액터(CalcSceneView가 먼저 쓰는 시점과 같은 대상)
+        if (Player == nullptr) {
+            const Engine::APlayerCameraManager* CameraManager{World->GetPlayerCameraManager()};
+            Player = CameraManager != nullptr ? CameraManager->GetViewTarget() : nullptr;
+        }
+
+        // 3) 없으면 활성 카메라를 가진 액터
         if (Player == nullptr) {
             const Engine::UCameraComponent* Camera{World->GetActiveCamera()};
             Player = Camera != nullptr ? Camera->GetOwner() : nullptr;
