@@ -101,6 +101,36 @@ namespace Engine {
             Draw.DrawArc(Hit.mLocation, AxisU, AxisV, Core::FLength::FromBase(Size), 0_rad, 1_turn, Color, false, 2.0f);
         }
 
+        /**
+         * @brief 플레이어가 아직 걸어야 할 경로를 주황 선으로 그립니다(언리얼 탑다운 템플릿의 경로 표시).
+         * @details 플레이어 발밑 → 지금 향하는 코너 → … → 끝 점 순서입니다. 지나온 구간은 그리지 않아 걸을수록 선이 줄어듭니다.
+         *          예: 코너 0,1,2,3 중 2번을 향하는 중이면 (플레이어) → 2 → 3만 그립니다.
+         * @param[in] Draw 선을 쌓을 월드 디버그 목록입니다.
+         * @param[in] PathFollowing 플레이어의 경로 따라가기입니다. 이동 중이 아니면 아무것도 그리지 않습니다.
+         * @param[in] PlayerLocation 플레이어 액터 위치(캡슐 중심)입니다.
+         */
+        void DrawRemainingPath(Engine::FPrimitiveDrawInterface& Draw, const Engine::UPathFollowingComponent& PathFollowing, const FVector& PlayerLocation) {
+            const Engine::FNavPathSharedPtr& Path{PathFollowing.GetPath()};
+            const Index_t Next{PathFollowing.GetNextPathIndex()};
+
+            if (PathFollowing.GetStatus() != Engine::EPathFollowingStatus::Moving || Path == nullptr || Next == 0 || Next >= Path->mPathPoints.size()) {
+                return;
+            }
+
+            const FVector Color{1.0f, 0.5f, 0.1f};
+            // 선이 지면에 묻혀 깜빡이지 않게 살짝 띄웁니다.
+            const FVector Lift{0.0f, 0.0f, 0.05f};
+            const Core::TArray<FVector>& Points{Path->mPathPoints};
+
+            // 출발은 플레이어 발밑입니다. 캡슐 중심 대신 직전 코너 높이를 써서 선이 지면을 따라가게 합니다.
+            FVector Previous{PlayerLocation.x, PlayerLocation.y, Points[Next - 1].z};
+
+            for (Index_t Index{Next}; Index < Points.size(); ++Index) {
+                Draw.DrawLine(Previous + Lift, Points[Index] + Lift, Color, false, 3.0f);
+                Previous = Points[Index];
+            }
+        }
+
     }
 
     /**
@@ -318,6 +348,13 @@ namespace Engine {
         // 저장한 클릭 지점을 매 프레임 그립니다. 월드 디버그 목록은 프레임 끝에 비워지므로 여기서 다시 쌓습니다.
         if (mCursorHit) {
             DrawCursorHit(World->GetDebugDraw(), *mCursorHit, View.mLocation);
+        }
+
+        // 클릭 이동 중이면 남은 경로를 그립니다. 경로 따라가기가 매 Tick 코너를 넘기므로 걸을수록 짧아집니다.
+        if (const Engine::AActor* Player{GetPlayerActor()}) {
+            if (const auto* PathFollowing{FindComponent<Engine::UPathFollowingComponent>(*Player)}) {
+                DrawRemainingPath(World->GetDebugDraw(), *PathFollowing, Player->GetActorLocation());
+            }
         }
 
         const Engine::FPrimitiveDrawInterface& DebugDraw{World->GetDebugDraw()};
