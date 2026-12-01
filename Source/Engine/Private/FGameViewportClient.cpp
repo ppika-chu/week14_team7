@@ -14,6 +14,7 @@
 #include "Engine/FSceneViewFamily.h"
 #include "Engine/FPrimitiveDrawInterface.h"
 #include "Engine/PhysicsBodyDrawing.h"
+#include "Engine/AI/Navigation/UNavigationSystemBase.h"
 #include "RenderCore/IRendererModule.h"
 
 namespace Engine {
@@ -71,6 +72,10 @@ namespace Engine {
         mPhysicsBodyLineThickness = Enabled ? LineThickness : 0.0f;
     }
 
+    void Engine::FGameViewportClient::SetNavigationView(bool Enabled) {
+        mNavigationView = Enabled;
+    }
+
     /**
      * @brief 게임 뷰포트가 연결된 월드에 프레임 입력을 전달합니다.
      */
@@ -96,6 +101,10 @@ namespace Engine {
 
         Engine::FSceneViewFamily Family{World->GetScene(), Viewport->GetRenderTarget(), View, nullptr};
         Family.mShowFlags.mDepthOfField = mShowDepthOfField;
+
+        if (mNavigationView && World->GetNavigationSystem() != nullptr) {
+            World->GetNavigationSystem()->DrawDebugNavigation(*World);
+        }
 
         const Engine::FPrimitiveDrawInterface& DebugDraw{World->GetDebugDraw()};
         Engine::FPrimitiveDrawInterface PhysicsOverlay{};

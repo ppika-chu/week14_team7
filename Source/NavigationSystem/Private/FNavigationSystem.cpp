@@ -69,6 +69,54 @@ Engine::FPathFindingResult NavigationSystem::FNavigationSystem::FindPathSync
 	return Result;
 }
 
+void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& World) 
+{
+	if (!mNavMeshBuilt) {
+		BuildNavMesh(Engine::FNavAgentProperties{});
+	}
+
+	if (!mNavMesh) return;
+
+	const dtNavMesh* NavMesh = mNavMesh;
+	if (NavMesh == nullptr) return;
+
+	Core::TArray<FVector> Vertices{};
+	Core::TArray<Int32> Indices{};
+
+	// 타일 돌기
+	for (int TileIndex = 0; TileIndex < mNavMesh->getMaxTiles(); ++TileIndex) {
+		const dtMeshTile* Tile = NavMesh->getTile(TileIndex);
+
+		if (Tile == nullptr || Tile->header == nullptr) continue;
+
+		// 다각형 돌기
+		for (int PolyIndex = 0; PolyIndex < Tile->header->polyCount; ++PolyIndex) {
+			const dtPoly& Poly = Tile->polys[PolyIndex];
+
+			if (Poly.getType() == DT_POLYTYPE_OFFMESH_CONNECTION) continue;	// 점과 점을 잇는 특수 연결은 그리지 않기
+
+			// 꼭짓점 꺼내기 
+			const Int32 Base = static_cast<Int32>(Vertices.size());
+			for (int i = 0; i < Poly.vertCount; ++i) {
+				const float* V = &Tile->verts[Poly.verts[i] * 3];
+				FVector Vector = Engine::FromYUp({ V[0], V[1], V[2] });
+				Vector.z += 0.05f;
+				Vertices.push_back(Vector);
+			}
+			
+			// 부채꼴 인덱스
+			for (int i = 2; i < Poly.vertCount; ++i) {
+				Indices.push_back(Base);
+				Indices.push_back(Base + i - 1);
+				Indices.push_back(Base + i);
+			}
+		} 
+	}
+
+	if (Vertices.empty()) return;
+	Engine::DrawDebugMesh(World, Vertices, Indices, { 0.0f, 0.8f, 0.3f }, true, 0.35f);
+}
+
 bool NavigationSystem::FNavigationSystem::BuildNavMesh(const Engine::FNavAgentProperties& Agent)
 {
 	if (mWorld == nullptr) return false;

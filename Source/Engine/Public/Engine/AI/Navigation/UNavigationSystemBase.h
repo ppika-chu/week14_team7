@@ -48,6 +48,15 @@ namespace Engine {
          * @return 결과 상태와 경로입니다. 구현은 내준 경로를 FNavPathWeakPtr로 기억해야 합니다.
          */
         virtual Engine::FPathFindingResult FindPathSync(const Engine::FNavAgentProperties& Agent, const Engine::FPathFindingQuery& Query) = 0;
+
+        /**
+         * @brief 빌드한 내비메시를 월드의 디버그 버퍼에 그립니다. 뷰포트가 내비 표시를 켰을 때만 부릅니다.
+         * @param[in,out] World 디버그 도형을 쌓을 월드이며, 이 시스템을 소유한 월드와 같습니다.
+         * @note 기본 구현은 아무것도 그리지 않습니다. 표시가 필요한 구현만 재정의합니다.
+         */
+        virtual void DrawDebugNavigation(Engine::UWorld& World) {
+            (void)World;
+        }
     };
 
 }

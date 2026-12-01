@@ -10,6 +10,8 @@
 #include "Core/Types.h"
 #include "recastnavigation/Recast.h"
 #include "NavMeshBuild.h"
+#include "Engine/DrawDebugHelpers.h"
+#include "Engine/AI/Navigation/NavCoordinates.h"
 
 
 namespace NavigationSystem {
@@ -22,6 +24,7 @@ namespace NavigationSystem {
         Engine::FPathFindingResult FindPathSync(const Engine::FNavAgentProperties& Agent,
             const Engine::FPathFindingQuery& Query) override;
 
+        void DrawDebugNavigation(Engine::UWorld& World) override;
     private:
         bool BuildNavMesh(const Engine::FNavAgentProperties& Agent);
 
