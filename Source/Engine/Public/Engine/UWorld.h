@@ -412,7 +412,8 @@ namespace Engine {
         void SendAllEndOfFrameUpdates();
 
         /**
-         * @brief 월드 프리미티브의 메시를 검사하여 광선에 가장 가까운 충돌을 찾습니다.
+         * @brief 월드 프리미티브의 메시와 지형을 검사하여 광선에 가장 가까운 충돌을 찾습니다.
+         * @details 지형은 ALandscape::Raycast로 검사하며, 맞으면 액터는 지형, 컴포넌트는 맞은 지형 조각입니다.
          * @param[in] Ray 교차를 검사하거나 역투영 결과를 기록할 광선입니다.
          * @param[in,out] Hit 교차 성공 시 충돌 위치와 거리를 기록합니다.
          * @return 조건을 만족하거나 작업이 성공하면 true, 그렇지 않으면 false입니다.
@@ -422,7 +423,7 @@ namespace Engine {
         bool Raycast(const FRay& Ray, Engine::FWorldHit& Hit, const Engine::AActor* Ignored = nullptr) const;
 
         /**
-         * @brief 광선과 처음 만나는 메시를 찾아 값으로 반환합니다.
+         * @brief 광선과 처음 만나는 메시나 지형을 찾아 값으로 반환합니다. Lua World.Raycast가 씁니다.
          * @param[in] Origin 광선 시작점입니다.
          * @param[in] Direction 광선 방향이며 정규화하지 않아도 됩니다.
          * @param[in] Ignored 건너뛸 액터이며 nullptr이면 모두 검사합니다.
@@ -433,7 +434,7 @@ namespace Engine {
         /**
          * @brief 월드의 모든 지형(ALandscape) 중 광선이 가장 가깝게 닿는 점을 찾습니다(언리얼 지형 대상 LineTraceSingle).
          * @details 지형마다 ALandscape::Raycast를 부르고 월드 거리가 가장 짧은 결과를 고릅니다.
-         *          지형은 메시 피킹(Raycast)에 걸리지 않으므로 커서 아래 지형 찾기에 이 함수를 씁니다.
+         *          Raycast와 달리 메시는 보지 않고 노멀까지 돌려주므로, 커서 아래 지형 찾기(클릭 이동)에 씁니다.
          * @param[in] Ray 월드 광선입니다. 방향은 정규화하지 않아도 됩니다.
          * @param[in] MaxDistance 검사할 최대 거리(m)입니다.
          * @param[out] OutHit 닿으면 가장 가까운 결과를 채웁니다. 닿지 않으면 바꾸지 않습니다.

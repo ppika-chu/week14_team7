@@ -71,7 +71,7 @@ namespace Editor {
 
         /**
          * @brief 광선이 메시나 지형 중 먼저 닿는 표면 위치를 구합니다. 에셋·액터를 끌어다 놓을 자리입니다.
-         * @details UWorld::Raycast는 메시만 검사하므로 지형은 메시 거리(없으면 10km)까지만 따로 검사합니다.
+         * @details UWorld::Raycast가 메시와 지형을 함께 검사합니다.
          *          예: 메시가 8m, 지형이 5m에 있으면 지형 위, 지형이 12m면 메시 위에 놓습니다.
          * @param[in] World 검사할 월드입니다.
          * @param[in] Ray 커서 아래 월드 광선입니다.
@@ -79,19 +79,15 @@ namespace Editor {
          * @return 메시나 지형에 닿으면 true입니다.
          */
         bool RaycastPlacementSurface(const Engine::UWorld& World, const FRay& Ray, FVector& Location) {
-            constexpr float LandscapePlacementDistance{10000.0f};
-            Engine::FWorldHit MeshHit{};
-            Engine::FHitResult LandscapeHit{};
-            const bool OnMesh{World.Raycast(Ray, MeshHit)};
-            const bool OnLandscape{World.RaycastLandscape(Ray, OnMesh ? MeshHit.mDistance.GetBase() : LandscapePlacementDistance, LandscapeHit)};
+            Engine::FWorldHit Hit{};
 
-            if (OnLandscape) {
-                Location = LandscapeHit.mLocation;
-            } else if (OnMesh) {
-                Location = MeshHit.mPosition;
+            if (!World.Raycast(Ray, Hit)) {
+                return false;
             }
 
-            return OnMesh || OnLandscape;
+            Location = Hit.mPosition;
+
+            return true;
         }
 
     }
