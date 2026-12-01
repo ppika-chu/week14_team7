@@ -78,17 +78,55 @@ namespace Engine {
         }
 
         /**
-         * @brief 클릭한 지형 지점에 면을 따라 눕힌 고리를 그립니다(언리얼 Top Down 템플릿의 클릭 커서 표시).
+         * @brief 클릭한 목적지에 갈 수 있는지를 나눕니다. 표시 색과 모양을 정할 때 씁니다.
+         */
+        enum class ECursorGoal {
+            Unknown,     ///< 길 찾기를 하지 않았습니다(내비 시스템이나 플레이어가 없음).
+            Reachable,   ///< 경로 끝이 목적지입니다.
+            Partial,     ///< 경로는 있지만 끝이 목적지에서 에이전트 반경보다 멉니다(가장 가까운 곳까지만 감).
+            Unreachable  ///< 길을 찾지 못했습니다.
+        };
+
+        /**
+         * @brief 길 찾기 결과로 목적지에 갈 수 있는지 판단합니다.
+         * @details Detour는 목적지에 못 가도 가장 가까운 곳까지의 경로를 Success로 돌려줍니다. 그래서 경로 끝과 목적지의 수평 거리로 부분 경로를 가려냅니다.
+         *          예: 반경 0.4m, 경로 끝이 목적지에서 3m 떨어져 있으면 Partial입니다.
+         * @param[in] Path 마지막 클릭의 길 찾기 결과입니다.
+         * @param[in] Goal 클릭한 지형 지점입니다.
+         * @param[in] AgentRadius 이보다 가까우면 도착으로 봅니다.
+         */
+        ECursorGoal ClassifyCursorGoal(const std::optional<Engine::FPathFindingResult>& Path, const FVector& Goal, float AgentRadius) {
+            if (!Path) {
+                return ECursorGoal::Unknown;
+            }
+
+            if (Path->mResult != Engine::ENavigationQueryResult::Success || Path->mPath == nullptr || Path->mPath->mPathPoints.empty()) {
+                return ECursorGoal::Unreachable;
+            }
+
+            const FVector End{Path->mPath->mPathPoints.back()};
+            const FVector Gap{End.x - Goal.x, End.y - Goal.y, 0.0f};
+
+            return Gap.Length() > AgentRadius ? ECursorGoal::Partial : ECursorGoal::Reachable;
+        }
+
+        /**
+         * @brief 클릭한 지형 지점에 면을 따라 눕힌 표시를 그립니다(언리얼 Top Down 템플릿의 클릭 커서 표시).
          * @details 크기를 카메라 거리에 비례시켜 멀리 찍어도 화면에서 비슷한 크기로 보입니다.
-         *          예: 카메라에서 50m 떨어진 지점이면 고리 반지름 1m입니다.
+         *          예: 카메라에서 50m 떨어진 지점이면 반지름 1m입니다.
+         *          갈 수 있으면 초록 고리, 근처까지만 가면 노란 고리, 못 가면 빨간 X, 길 찾기를 안 했으면 흰 고리입니다.
          * @param[in,out] Draw 이번 프레임 도형을 쌓을 그리기 목록입니다.
          * @param[in] Hit 클릭한 지형 지점입니다.
          * @param[in] CameraLocation 크기를 정할 카메라 위치입니다.
+         * @param[in] Goal 목적지에 갈 수 있는지입니다.
          */
-        void DrawCursorHit(Engine::FPrimitiveDrawInterface& Draw, const Engine::FHitResult& Hit, const FVector& CameraLocation) {
+        void DrawCursorHit(Engine::FPrimitiveDrawInterface& Draw, const Engine::FHitResult& Hit, const FVector& CameraLocation, ECursorGoal Goal) {
             using namespace Core::Literals;
 
-            const FVector Color{1.0f, 0.85f, 0.1f};
+            const FVector Color{Goal == ECursorGoal::Reachable     ? FVector{0.2f, 0.9f, 0.3f}
+                                : Goal == ECursorGoal::Partial     ? FVector{1.0f, 0.85f, 0.1f}
+                                : Goal == ECursorGoal::Unreachable ? FVector{1.0f, 0.2f, 0.2f}
+                                                                   : FVector{1.0f, 1.0f, 1.0f}};
             const float Size{std::max(Hit.mLocation.Distance(CameraLocation) * 0.02f, 0.1f)};
             const FVector& Normal{Hit.mNormal};
 
@@ -96,6 +134,16 @@ namespace Engine {
             const FVector Reference{std::abs(Normal.z) < 0.99f ? FVector{0.0f, 0.0f, 1.0f} : FVector{1.0f, 0.0f, 0.0f}};
             const FVector AxisU{Normal.Cross(Reference).Normalized()};
             const FVector AxisV{Normal.Cross(AxisU)};
+
+            // 못 가는 곳은 면 위에 X를 그립니다. 두 대각선의 길이는 고리 지름과 같습니다.
+            if (Goal == ECursorGoal::Unreachable) {
+                const FVector Diagonal1{(AxisU + AxisV).Normalized() * Size};
+                const FVector Diagonal2{(AxisU - AxisV).Normalized() * Size};
+                Draw.DrawLine(Hit.mLocation - Diagonal1, Hit.mLocation + Diagonal1, Color, false, 3.0f);
+                Draw.DrawLine(Hit.mLocation - Diagonal2, Hit.mLocation + Diagonal2, Color, false, 3.0f);
+
+                return;
+            }
 
             // 경사면이어도 면을 따라 눕습니다. 지면에 묻히지 않게 깊이 검사를 끕니다.
             Draw.DrawArc(Hit.mLocation, AxisU, AxisV, Core::FLength::FromBase(Size), 0_rad, 1_turn, Color, false, 2.0f);
@@ -345,13 +393,17 @@ namespace Engine {
             World->GetNavigationSystem()->DrawDebugNavigation(*World);
         }
 
+        const Engine::AActor* Player{GetPlayerActor()};
+
         // 저장한 클릭 지점을 매 프레임 그립니다. 월드 디버그 목록은 프레임 끝에 비워지므로 여기서 다시 쌓습니다.
+        // 도착 판정 반경은 길 찾기에 쓴 플레이어 캡슐 반경과 같습니다.
         if (mCursorHit) {
-            DrawCursorHit(World->GetDebugDraw(), *mCursorHit, View.mLocation);
+            const float AgentRadius{Player != nullptr ? MakeAgentProperties(*Player).mAgentRadius : Engine::FNavAgentProperties{}.mAgentRadius};
+            DrawCursorHit(World->GetDebugDraw(), *mCursorHit, View.mLocation, ClassifyCursorGoal(mCursorPath, mCursorHit->mLocation, AgentRadius));
         }
 
         // 클릭 이동 중이면 남은 경로를 그립니다. 경로 따라가기가 매 Tick 코너를 넘기므로 걸을수록 짧아집니다.
-        if (const Engine::AActor* Player{GetPlayerActor()}) {
+        if (Player != nullptr) {
             if (const auto* PathFollowing{FindComponent<Engine::UPathFollowingComponent>(*Player)}) {
                 DrawRemainingPath(World->GetDebugDraw(), *PathFollowing, Player->GetActorLocation());
             }
