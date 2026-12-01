@@ -1,0 +1,49 @@
+/**
+ * @file FNavigationSystem.h
+ * @brief 월드마다 쓸 내비 시스템 만들기 
+ * @ingroup NavigationSystem
+ */
+
+#pragma once
+
+#include "Engine/AI/Navigation/UNavigationSystemBase.h"
+#include "Core/Types.h"
+#include "recastnavigation/Recast.h"
+#include "NavMeshBuild.h"
+#include "Engine/DrawDebugHelpers.h"
+#include "Engine/AI/Navigation/NavCoordinates.h"
+#include "recastnavigation/DetourNavMeshQuery.h"
+
+
+namespace NavigationSystem {
+    class FNavigationSystem final : public Engine::UNavigationSystemBase {
+    public:
+        ~FNavigationSystem() override;
+        void InitializeForWorld(Engine::UWorld& World, Engine::ENavigationSystemRunMode Mode) override;
+
+        void CleanUp() override;
+        Engine::FPathFindingResult FindPathSync(const Engine::FNavAgentProperties& Agent,
+            const Engine::FPathFindingQuery& Query) override;
+
+        void DrawDebugNavigation(Engine::UWorld& World) override;
+        void BuildNavigation() override;
+    private:
+        bool BuildNavMesh(const Engine::FNavAgentProperties& Agent);
+        void InvalidatePaths();
+
+    private:
+        Engine::UWorld* mWorld{};
+        Engine::ENavigationSystemRunMode mRunMode{ Engine::ENavigationSystemRunMode::Invalid };
+        Core::TArray <Engine::FNavPathWeakPtr> mIssuedPaths{};
+
+        rcCompactHeightfield* mCompact = nullptr;
+        bool mNavMeshBuilt{};
+        FNavMeshBuildSettings mBuildSettings;
+
+        rcPolyMesh* mPolyMesh = nullptr;
+        rcPolyMeshDetail* mPolyDetail = nullptr;
+        dtNavMesh* mNavMesh = nullptr;
+
+        dtNavMeshQuery* mNavQuery = nullptr;
+    };
+}

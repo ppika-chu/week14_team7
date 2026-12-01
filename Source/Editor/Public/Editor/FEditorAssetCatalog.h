@@ -103,12 +103,13 @@ namespace Editor {
         Asset::FAssetManager* GetAssets() const;
 
     private:
+        bool ScanContent(const std::filesystem::path& Root, bool Engine, Core::FString& Error, bool ShaderSources = false);
+
         /**
          * @brief 비교용 경로 키를 만듭니다.
          * @param Path Content 기준 경로입니다.
          * @return 대소문자를 정규화한 경로 키입니다.
          */
-        bool ScanContent(const std::filesystem::path& Root, bool Engine, Core::FString& Error, bool ShaderSources = false);
         static Core::FString MakeKey(const std::filesystem::path& Path);
 
     private:

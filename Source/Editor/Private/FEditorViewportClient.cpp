@@ -22,6 +22,7 @@
 #include "Engine/PrimitiveMesh.h"
 #include "Engine/Component/UShapeComponent.h"
 #include "Engine/Component/USkeletalMeshComponent.h"
+#include "Engine/AI/Navigation/UNavigationSystemBase.h"
 #include "Engine/ULevel.h"
 #include "Engine/AActor.h"
 #include "Engine/ADecalActor.h"
@@ -312,6 +313,10 @@ namespace Editor {
             FocusActor(mContext->GetSelectedActor(), Size);
         }
 
+        if (Input.mNavigation) {
+            mShowFlags.mNavigation = !mShowFlags.mNavigation;
+        }
+
         const FQuat Rotation{mCameraRotation.Quaternion()};
 
         if (mViewType != Editor::EEditorViewportType::Perspective) {
@@ -516,6 +521,11 @@ namespace Editor {
         SyncFieldOfViewWithActiveCamera();
 
         const Engine::FSceneView View{CalcSceneView(Viewport->GetSize())};
+
+        // 내비 표시를 켠 뷰포트에서만 그립니다. 구현이 월드의 디버그 버퍼에 쌓으므로 아래 복사보다 먼저 부릅니다.
+        if (mShowFlags.mNavigation && World->GetNavigationSystem() != nullptr) {
+            World->GetNavigationSystem()->DrawDebugNavigation(*World);
+        }
 
         mDrawInterface = World->GetDebugDraw();
 

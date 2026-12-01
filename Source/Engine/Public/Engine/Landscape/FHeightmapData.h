@@ -98,6 +98,19 @@ namespace Engine {
     };
 
     /**
+     * @brief 격자 범위 Size × Size 샘플을 PhysX 하이트필드 샘플(부호 있는 16bit)로 바꿉니다.
+     * @details 샘플 = Raw − 32768이라 로컬 높이 = 샘플 × LocalZScale입니다. 예: Raw 33280 → 512 → 4.
+     *          행 r = 격자 Y, 열 c = 격자 X이므로 결과[r × Size + c] = Raw[(Y0 + r) × W + (X0 + c)]입니다.
+     *          이웃 컴포넌트와 경계 샘플을 함께 가져야 그 사이에 삼각형이 생기므로, 컴포넌트 하나는 65 × 65를 담습니다.
+     * @param[in] Data 지형 전체 하이트맵입니다.
+     * @param[in] X0 시작 격자 X입니다.
+     * @param[in] Y0 시작 격자 Y입니다.
+     * @param[in] Size 한 변의 샘플 수입니다. 예: 컴포넌트는 65입니다.
+     * @return 길이 Size × Size인 샘플이며, 범위가 하이트맵을 벗어나면 비어 있습니다.
+     */
+    Core::TArray<std::int16_t> BuildHeightFieldSamples(const FHeightmapData& Data, Int32 X0, Int32 Y0, Int32 Size);
+
+    /**
      * @brief PNG 로더 없이 지형·내비·이동을 확인할 수 있는 129×129 사인파 테스트 하이트맵을 만듭니다.
      * @details 로컬 높이 = 4·sin(2πx/64)·cos(2πy/64). 스케일 1이면 간격 1m, 높이 −4~+4m입니다.
      *          가장 가파른 곳은 약 21°라서 45° 경사 제한 안에서 전부 걸을 수 있습니다.

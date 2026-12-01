@@ -223,6 +223,27 @@ function Component:SetDriveInput(Throttle, Brake, Steering) end
 ---@return boolean
 function Component:ResetDrive() end
 
+---이동 컴포넌트의 속도(m/s)입니다. 이동 컴포넌트가 아니면 nil입니다.
+---@return Vector?
+function Component:GetVelocity() end
+
+---이동 컴포넌트의 속도를 0으로 만듭니다.
+---@return boolean
+function Component:StopMovementImmediately() end
+
+---캐릭터 이동이 공중(Falling)이면 true입니다.
+---@return boolean
+function Component:IsFalling() end
+
+---캐릭터 이동의 걷기 최고 속력(m/s)입니다. 캐릭터 이동이 아니면 nil입니다.
+---@return number?
+function Component:GetMaxWalkSpeed() end
+
+---캐릭터 이동의 걷기 최고 속력(m/s)을 바꿉니다.
+---@param Speed number m/s
+---@return boolean
+function Component:SetMaxWalkSpeed(Speed) end
+
 --- 같은 액터의 충돌이 꺼진 스태틱 메시 컴포넌트를 바퀴에 연결합니다. 물리 스텝 뒤 바퀴 자세를 따라 움직입니다.
 --- 메시 원점은 바퀴 중심, 바퀴 축은 로컬 Y여야 합니다. nil을 넘기면 연결을 해제합니다.
 ---@param WheelIndex integer 0부터 시작하는 바퀴 인덱스
@@ -349,6 +370,15 @@ function Actor:GetComponentByClass(ClassName) end
 ---@return MacawComponent?
 function Actor:GetComponentByName(Name) end
 
+---폰의 이동 입력에 월드 방향을 더합니다. 이동 컴포넌트가 다음 Tick에서 꺼내 씁니다.
+---@param WorldDirection Vector
+---@param ScaleValue number?
+function Actor:AddMovementInput(WorldDirection, ScaleValue) end
+
+---캐릭터가 걷는 중이면 점프합니다. 이미 공중이면 false입니다.
+---@return boolean
+function Actor:Jump() end
+
 ---@return MacawComponent?
 function Actor:GetSkeletalMeshComponent() end
 
@@ -384,6 +414,11 @@ function World.Raycast(Origin, Direction, Ignored) end
 ---@param Value MacawActor
 ---@return boolean
 function World.SetActiveCamera(Value) end
+
+---씬 교체를 요청합니다. 이번 프레임 콜백이 끝난 뒤 엔진이 바꿉니다. 경로가 없거나 게임·PIE 월드가 아니면 false입니다.
+---@param ScenePath string 프로젝트 Content 기준 경로. 예: "Maps/Dungeon.masset"
+---@return boolean
+function World.OpenScene(ScenePath) end
 
 ---@class MacawKeys
 ---@field W integer

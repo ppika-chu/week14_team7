@@ -15,6 +15,7 @@
 #include "CoreUObject/Reflection/NewObject.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/Landscape/ULandscapeComponent.h"
+#include "Engine/Landscape/ULandscapeHeightfieldCollisionComponent.h"
 
 #include <cmath>
 #include <format>
@@ -163,6 +164,9 @@ namespace Engine {
         for (const auto& Component : GetComponents()) {
             if (auto* Landscape{CoreUObject::Cast<Engine::ULandscapeComponent>(Component.get())}; Landscape != nullptr) {
                 Landscape->UpdateFromHeightmap(*mHeightmap);
+            } else if (auto* Collision{CoreUObject::Cast<Engine::ULandscapeHeightfieldCollisionComponent>(Component.get())}; Collision != nullptr && Collision->IsPhysicsStateCreated()) {
+                // 높이가 바뀌었으므로 하이트필드를 새로 만듭니다(65 × 65라 부담이 작습니다).
+                Collision->RecreatePhysicsState();
             }
         }
     }
@@ -208,7 +212,7 @@ namespace Engine {
         Core::TArray<Engine::UActorComponent*> Old{};
 
         for (const auto& Component : GetComponents()) {
-            if (Component->IsA(Engine::ULandscapeComponent::StaticClass())) {
+            if (Component->IsA(Engine::ULandscapeComponent::StaticClass()) || Component->IsA(Engine::ULandscapeHeightfieldCollisionComponent::StaticClass())) {
                 Old.push_back(Component.get());
             }
         }
@@ -232,6 +236,14 @@ namespace Engine {
                 Component->SetTransform(Offset * RootTransform);
 
                 AddComponent(std::move(Component));
+
+                // 언리얼처럼 렌더 컴포넌트 하나에 충돌 컴포넌트 하나를 같은 시작 칸·같은 위치로 짝지웁니다.
+                auto Collision{CoreUObject::NewObject<Engine::ULandscapeHeightfieldCollisionComponent>()};
+                Collision->SetName(std::format("LandscapeCollision_{}_{}", BaseX / Quads, BaseY / Quads));
+                Collision->SetSectionBase(BaseX, BaseY);
+                Collision->SetTransform(Offset * RootTransform);
+
+                AddComponent(std::move(Collision));
             }
         }
     }

@@ -104,6 +104,11 @@ namespace Engine {
          * @brief 이웃과 LOD가 다른 경계를 거친 쪽에 맞춰 이어 붙일지(크랙 방지 마스크) 나타냅니다. 끄면 마스크를 0으로 두어 틈을 확인할 수 있습니다.
          */
         bool mLandscapeStitching{true};
+
+        /**
+         * @brief 내비메시 표시 여부?
+         */
+        bool mNavigation{};
     };
 
 }

@@ -16,6 +16,8 @@
 #include "Editor/FEditorTab.h"
 #include "Editor/FEditorToolkitHost.h"
 #include "Editor/FImGuiUIScale.h"
+#include "Engine/AI/Navigation/UNavigationSystemBase.h"
+#include "Engine/UWorld.h"
 #include "Editor/FEditorContext.h"
 #include "Editor/FEditorViewport.h"
 #include "Editor/FPlayInEditorSession.h"
@@ -229,6 +231,16 @@ void FEditorShell::DrawMenu() {
 
             if (ImGui::MenuItem("Project Settings...")) {
                 mSettings.OpenSettings(5);
+            }
+
+            ImGui::EndMenu();
+        }
+
+        if (ImGui::BeginMenu("Build")) {
+            Engine::UWorld* BuildWorld{mContext->GetWorld()};
+
+            if (ImGui::MenuItem("Build Navigation", nullptr, false, BuildWorld != nullptr && BuildWorld->GetNavigationSystem() != nullptr)) {
+                BuildWorld->GetNavigationSystem()->BuildNavigation();
             }
 
             ImGui::EndMenu();

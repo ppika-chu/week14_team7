@@ -47,7 +47,7 @@ namespace {
     /**
      * @brief 뷰포트 설정 UI와 직렬화에서 공유하는 표시 이름·ShowFlag 멤버 포인터 목록입니다.
      */
-    const Core::TStaticArray<std::pair<const char*, bool Engine::FEngineShowFlags::*>, 15> ShowOptions{{{"Primitives", &Engine::FEngineShowFlags::mPrimitives},
+    const Core::TStaticArray<std::pair<const char*, bool Engine::FEngineShowFlags::*>, 18> ShowOptions{{{"Primitives", &Engine::FEngineShowFlags::mPrimitives},
         {"Sprites", &Engine::FEngineShowFlags::mSprites},
         {"Text", &Engine::FEngineShowFlags::mText},
         {"Shadows", &Engine::FEngineShowFlags::mShadows},
@@ -61,7 +61,12 @@ namespace {
         {"Bounds", &Engine::FEngineShowFlags::mBounds},
         {"Collision", &Engine::FEngineShowFlags::mCollision},
         {"Grid", &Engine::FEngineShowFlags::mGrid},
-        {"Axes", &Engine::FEngineShowFlags::mAxes}}};
+        {"Axes", &Engine::FEngineShowFlags::mAxes},
+        {"LandscapeWireframe", &Engine::FEngineShowFlags::mLandscapeWireframe},
+        {"LODColoration", &Engine::FEngineShowFlags::mLandscapeLODColoration},
+        {"Navigation", &Engine::FEngineShowFlags::mNavigation}
+    },
+};
 
     /**
      * @brief 버퍼 시각화를 제외한 컬러 조명·와이어프레임 표시 모드 목록입니다.
