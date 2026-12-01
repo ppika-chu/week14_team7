@@ -7,12 +7,40 @@
 #include "Engine/ULevel.h"
 #include "Engine/APawn.h"
 #include "Engine/ASkeletalMeshActor.h"
+#include "Engine/AParticleSystemActor.h"
+#include "Engine/Component/UParticleSystemComponent.h"
 
 /**
  * @file ClothingMeshUtils.cpp
  * @brief 월드마다 쓸 내비 시스템 만들기
  * @ingroup PhysicsRuntime
  */
+
+namespace {
+	FVector PointOnPath(const Core::TArray <FVector>& Points, float Ratio) {
+		if (Points.empty()) return {};
+		
+		float TotalLength = 0.0f;
+		for (int i = 0; i < Points.size()-1; ++i) {
+			TotalLength += Points[i].Distance(Points[i + 1]);
+		}
+	
+		float d = TotalLength * Ratio;	// d: 목표 거리 
+
+		for (int i = 0; i < Points.size() - 1; ++i) {
+			float IntervalDist = Points[i].Distance(Points[i + 1]);
+			if (d < IntervalDist) {
+				// 해당 구간에 속한다면 보간해 출력 
+				if (IntervalDist < 0.0001f) continue;
+
+				float t = d / IntervalDist;
+				return Points[i] + (Points[i + 1] - Points[i]) * t;
+			}
+			else d -= IntervalDist;
+		}
+		return Points.back();
+	}
+}
 
 NavigationSystem::FNavigationSystem::~FNavigationSystem()
 {
@@ -207,6 +235,28 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 
 		Engine::DrawDebugSphere(World, Points.front() + FVector{ 0.0f, 0.0f, 0.3f }, 0.3_m, { 1.0f, 0.8f, 0.1f }, true, 2.0f);
 		Engine::DrawDebugSphere(World, Points.back() + FVector{ 0.0f, 0.0f, 0.3f }, 0.3_m, { 1.0f, 0.2f, 0.1f }, true, 2.0f);
+	
+		// 안내벌레 
+		if (mScoutFly == nullptr) {
+			mScoutFly = CoreUObject::Cast<Engine::AParticleSystemActor>(World.SpawnActor(Engine::AParticleSystemActor::StaticClass()));
+			if (mScoutFly != nullptr) {
+				Engine::UParticleSystemComponent* Particles = mScoutFly->GetParticleSystemComponent();
+
+				if (Particles != nullptr) {
+					Particles->SetTemplatePath("Week12Particles/Particles/DefaultTest_SplashLOD.masset");
+					Particles->ActivateSystem(true);
+					mScoutFly->SetActorLocation(Result.mPath->mPathPoints.front() + FVector{ 0.0f, 0.0f, 1.0f });
+				}
+			}
+
+			// 경로 안내 
+			if (mScoutFly != nullptr) {
+				const auto Now = std::chrono::steady_clock::now().time_since_epoch();
+				const float Seconds = std::chrono::duration<float>(Now).count();
+				const float Progress = std::fmod(Seconds * 0.15f, 1.0f);
+				mScoutFly->SetActorLocation(PointOnPath(Points, Progress) + FVector{ 0.0f, 0.0f, 1.0f });
+			}
+		}
 	}
 }
 

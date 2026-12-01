@@ -14,6 +14,9 @@
 #include "Engine/AI/Navigation/NavCoordinates.h"
 #include "recastnavigation/DetourNavMeshQuery.h"
 
+namespace Engine {
+    class AParticleSystemActor;
+}
 
 namespace NavigationSystem {
     class FNavigationSystem final : public Engine::UNavigationSystemBase {
@@ -45,5 +48,7 @@ namespace NavigationSystem {
         dtNavMesh* mNavMesh = nullptr;
 
         dtNavMeshQuery* mNavQuery = nullptr;
+
+        Engine::AParticleSystemActor* mScoutFly = nullptr;     // 안내벌레
     };
 }
