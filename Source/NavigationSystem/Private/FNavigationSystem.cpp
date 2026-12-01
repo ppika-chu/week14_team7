@@ -110,6 +110,12 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 				Indices.push_back(Base + i - 1);
 				Indices.push_back(Base + i);
 			}
+
+			// 변 그리기
+			for (int j = 0; j < Poly.vertCount; j++) {
+				const Int32 Next{ (j + 1) % Poly.vertCount };
+				Engine::DrawDebugLine(World, Vertices[Base + j], Vertices[Base + Next], { 0.0f, 0.45f, 0.2f }, true, 1.5f);
+			}
 		} 
 	}
 
