@@ -15,6 +15,7 @@
 #include "CoreUObject/Reflection/Cast.h"
 #include "PhysicsRuntime/FBodyInstance.h"
 #include "PhysicsRuntime/FPhysicsRuntime.h"
+#include "PhysicsRuntime/FPhysicsScene.h"
 
 #include <algorithm>
 #include <cmath>
@@ -88,8 +89,12 @@ namespace Engine {
         const bool ZeroRequest{RequestAcceleration.IsNearlyZero()};
         const float Speed{std::sqrt(Velocity.x * Velocity.x + Velocity.y * Velocity.y)};
 
+        // 최고 속력 초과는 1% 여유를 두고 판정합니다(언리얼 IsExceedingMaxSpeed). 속도를 실제 이동 ÷ dt로 정하면 위치의 float 오차로
+        // 6 m/s가 6.0002 m/s처럼 나오는데, 여유가 없으면 그때마다 제동이 걸려 한 프레임에 약 1.9 m/s씩 깎입니다.
+        const bool VelocityOverMax{Speed * Speed > mMaxWalkSpeed * mMaxWalkSpeed * 1.01f};
+
         // 입력도 요청도 없거나 최고 속력을 넘으면 제동합니다(언리얼 CalcVelocity, ApplyVelocityBraking).
-        if ((ZeroAcceleration && ZeroRequest) || Speed > mMaxWalkSpeed) {
+        if ((ZeroAcceleration && ZeroRequest) || VelocityOverMax) {
             const FVector OldVelocity{Velocity};
             const float Friction{mGroundFriction * mBrakingFrictionFactor};
             const FVector Direction{Speed > 0.0f ? Velocity * (1.0f / Speed) : FVector{}};
@@ -109,6 +114,11 @@ namespace Engine {
                     Velocity = FVector{};
                     break;
                 }
+            }
+
+            // 최고 속력을 넘은 채 입력 쪽으로 가고 있었다면, 제동이 최고 속력 아래로 낮추지 않게 합니다(언리얼 CalcVelocity).
+            if (VelocityOverMax && Velocity.LengthSquared() < mMaxWalkSpeed * mMaxWalkSpeed && Acceleration.Dot(OldVelocity) > 0.0f) {
+                Velocity = OldVelocity * (mMaxWalkSpeed / Speed);
             }
 
             if (ZeroAcceleration && ZeroRequest && Velocity.LengthSquared() < 1.0e-4f) {
@@ -198,21 +208,39 @@ namespace Engine {
 
         // 3. 면 법선으로 걸을 수 있는지 보고, 줄인 키만큼 뺀 거리가 쓸어 본 거리 이내면 바닥입니다.
         //    음수 거리는 바닥에 살짝 파묻힌 것이며, 간격 맞추기에서 위로 빠져나옵니다.
-        if (Hit.mImpactNormal.z < KindaSmallNumber || Hit.mImpactNormal.z < mWalkableFloorZ) {
-            return false;
-        }
-
-        // 시작부터 겹친 경우 언리얼은 바닥으로 치지 않고 겹침 풀기(ResolvePenetration)를 따로 합니다.
-        // 겹침 풀기는 아직 없으므로 이전처럼 거리 0인 바닥으로 둡니다.
+        //    시작부터 겹친 경우 언리얼은 바닥으로 치지 않고 겹침 풀기(ResolvePenetration)를 따로 합니다.
+        //    겹침 풀기는 아직 없으므로 이전처럼 거리 0인 바닥으로 둡니다.
         const float MaxPenetrationAdjust{std::max(MaxFloorDist, PawnRadius)};
+        const bool SweepWalkable{Hit.mImpactNormal.z >= KindaSmallNumber && Hit.mImpactNormal.z >= mWalkableFloorZ};
         const float FloorDistance{Hit.mStartPenetrating ? 0.0f : std::max(-MaxPenetrationAdjust, Hit.mDistance.GetBase() - ShrinkHeight)};
 
-        if (FloorDistance > SweepDistance) {
+        if (SweepWalkable && FloorDistance <= SweepDistance) {
+            OutFloorDistance = FloorDistance;
+            OutFloorNormal = Hit.mImpactNormal;
+
+            return true;
+        }
+
+        // 4. 캡슐 sweep이 걸을 수 없는 면에 먼저 닿았으면, 캡슐 중심에서 아래로 선을 쏴 바로 밑 바닥을 다시 봅니다(언리얼 ComputeFloorDist의 line trace).
+        //    예: 60° 사면 밑에 서면 아래 반구가 중심에서 수평 0.346 m 떨어진 사면에 먼저 닿지만, 중심 밑 평지는 2.15 cm 아래에 있습니다.
+        //    선은 캡슐 바닥보다 반키만큼 위(중심)에서 시작하므로 결과 거리에서 반키를 뺍니다.
+        //    언리얼 AdjustFloorHeight가 선 검사 결과일 때 쓰는 예외(걸을 수 없는 벽을 타고 오르지 않게 높이 맞추기를 건너뜀)는 아직 없습니다.
+        const Engine::UWorld* World{Owner != nullptr ? Owner->GetWorld() : nullptr};
+        const PhysicsRuntime::FPhysicsScene* Scene{World != nullptr ? World->GetPhysicsScene() : nullptr};
+        PhysicsRuntime::FBodySweepHit LineHit{};
+
+        if (Scene == nullptr || !Scene->SweepSphere(CapsuleLocation, FVector{0.0f, 0.0f, -(SweepDistance + PawnHalfHeight)}, Core::FLength::FromBase(0.0f), LineHit, IgnoreOwn) || LineHit.mDistance.GetBase() <= 0.0f) {
             return false;
         }
 
-        OutFloorDistance = FloorDistance;
-        OutFloorNormal = Hit.mImpactNormal;
+        const float LineDistance{std::max(-MaxPenetrationAdjust, LineHit.mDistance.GetBase() - PawnHalfHeight)};
+
+        if (LineHit.mImpactNormal.z < KindaSmallNumber || LineHit.mImpactNormal.z < mWalkableFloorZ || LineDistance > SweepDistance) {
+            return false;
+        }
+
+        OutFloorDistance = LineDistance;
+        OutFloorNormal = LineHit.mImpactNormal;
 
         return true;
     }
@@ -220,6 +248,7 @@ namespace Engine {
     void UCharacterMovementComponent::PhysWalking(float DeltaTime, const FVector& InputDirection, bool HasRequest, const FVector& Request) {
         Engine::USceneComponent* Component{GetUpdatedComponent()};
         const FQuat Rotation{Component->GetTransform().mRotation};
+        const FVector OldLocation{Component->GetTransform().mLocation};
 
         // 1. 입력·요청으로 수평 속도를 바꿉니다(가속, 제동 + 제동 마찰).
         CalcWalkingVelocity(DeltaTime, InputDirection, HasRequest, Request);
@@ -229,14 +258,19 @@ namespace Engine {
         if (!Delta.IsNearlyZero()) {
             Engine::FHitResult Hit{};
             SafeMoveUpdatedComponent(ComputeGroundMovementDelta(Delta, mCurrentFloorNormal), Rotation, true, Hit);
+            float PercentTimeApplied{Hit.mTime};
 
             // 더 가파르지만 걸을 수 있는 면에 막히면, 남은 이동을 그 면의 경사로 다시 맞춰 이어 갑니다.
             if (Hit.mBlockingHit && IsWalkable(Hit) && Hit.mTime < 1.0f) {
-                const FVector Remaining{Delta * (1.0f - Hit.mTime)};
-                Engine::FHitResult RampHit{};
-                SafeMoveUpdatedComponent(ComputeGroundMovementDelta(Remaining, Hit.mImpactNormal), Rotation, true, RampHit);
+                const float InitialPercentRemaining{1.0f - PercentTimeApplied};
+                SafeMoveUpdatedComponent(ComputeGroundMovementDelta(Delta * InitialPercentRemaining, Hit.mImpactNormal), Rotation, true, Hit);
+                PercentTimeApplied = std::clamp(PercentTimeApplied + Hit.mTime * InitialPercentRemaining, 0.0f, 1.0f);
             }
-            // 걸을 수 없는 면(벽, 가파른 사면)에 막히는 경우의 미끄러짐과 턱 넘기는 C2-3에서 다룹니다.
+
+            // 그래도 막혀 있으면(벽, 가파른 사면) 남은 비율만큼 원래 이동을 면을 따라 미끄러뜨립니다. 턱 넘기(StepUp)는 아직 없습니다.
+            if (Hit.mBlockingHit) {
+                SlideAlongSurface(Delta, 1.0f - PercentTimeApplied, Hit.mNormal, Hit);
+            }
         }
 
         // 4. 바닥을 찾아 2.15 cm 간격을 유지합니다. 못 찾으면 Falling입니다.
@@ -258,6 +292,40 @@ namespace Engine {
             const float Average{(MinFloorDist + MaxFloorDist) * 0.5f};
             SafeMoveUpdatedComponent(FVector{0.0f, 0.0f, Average - FloorDistance}, Rotation, true, AdjustHit);
         }
+
+        // 5. 속도를 실제로 움직인 거리 ÷ dt로 바꾸고 수직 성분은 버립니다(언리얼 PhysWalking, MaintainHorizontalGroundVelocity).
+        //    막혀서 못 간 만큼 속도도 줄어, 구석에서 W+D로 막혀 있다가 S를 누르면 첫 프레임부터 빠져나옵니다.
+        if (DeltaTime > 0.0f) {
+            FVector Velocity{(Component->GetTransform().mLocation - OldLocation) * (1.0f / DeltaTime)};
+            Velocity.z = 0.0f;
+            SetVelocity(Velocity);
+        }
+    }
+
+    float UCharacterMovementComponent::SlideAlongSurface(const FVector& Delta, float Time, const FVector& Normal, Engine::FHitResult& Hit) {
+        if (!Hit.mBlockingHit) {
+            return 0.0f;
+        }
+
+        // 걷는 중에는 걸을 수 없는 위쪽 면을 수직 벽으로 봅니다. 노멀에 Z가 남으면 투영 결과에 +Z가 생겨 사면을 오르기 때문입니다.
+        FVector SlideNormal{Normal};
+
+        if (mMovementMode == Engine::EMovementMode::Walking && SlideNormal.z > 0.0f && !IsWalkable(Hit)) {
+            const FVector Flat{SlideNormal.x, SlideNormal.y, 0.0f};
+            SlideNormal = Flat.LengthSquared() > KindaSmallNumber ? Flat.Normalized() : FVector{};
+        }
+
+        // 원래 이동과 같은 쪽으로 미끄러질 때만 옮깁니다(언리얼 SlideAlongSurface의 (SlideDelta | Delta) > 0).
+        const FVector Slide{ComputeSlideVector(Delta, Time, SlideNormal)};
+
+        if (Slide.Dot(Delta) <= 0.0f) {
+            return 0.0f;
+        }
+
+        // 두 번째로 막히면 그 자리에서 멈춥니다. 언리얼은 여기서 TwoWallAdjust로 한 번 더 미끄러집니다.
+        SafeMoveUpdatedComponent(Slide, GetUpdatedComponent()->GetTransform().mRotation, true, Hit);
+
+        return std::clamp(Hit.mTime, 0.0f, 1.0f);
     }
 
     Engine::EMovementMode UCharacterMovementComponent::GetMovementMode() const {
@@ -341,7 +409,7 @@ namespace Engine {
         const FVector Slide{ComputeSlideVector(Delta, Remaining, Hit.mNormal)};
 
         // 다음 프레임 속도는 계산한 미끄러짐 이동량 ÷ 남은 시간입니다(언리얼 PhysFalling).
-        // 실제 이동량으로 정하면 1 cm 물러나기 때문에 속도가 매 프레임 깎여 사면에서 쌓이지 않습니다.
+        // 실제 이동량으로 정하면 sweep이 물러난 만큼(이동 길이의 10%, 0.1 ~ 1 cm) 속도가 매 프레임 깎여 사면에서 쌓이지 않습니다.
         // 남은 시간이 거의 없으면(프레임 끝에서 막힘) 속도를 면 위로 투영해 씁니다.
         FVector NewVelocity{};
 

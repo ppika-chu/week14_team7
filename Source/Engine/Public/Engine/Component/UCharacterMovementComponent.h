@@ -7,7 +7,8 @@
  * - 걸을 수 있는 바닥: 부딪힌 면의 노멀 Z ≥ mWalkableFloorZ = cos(mWalkableFloorAngle)(언리얼 IsWalkable).
  * - 설정값은 언리얼 기본값을 m 단위로 옮겼습니다(600 cm/s → 6 m/s, 2048 cm/s² → 20.48 m/s²).
  * - Walking: 수평 이동량은 유지하고 Z만 바닥 경사에 맞추며(언리얼 bMaintainHorizontalGroundVelocity), 매 틱 바닥을 찾아 1.9 ~ 2.4 cm 간격을 유지합니다.
- *   바닥을 못 찾으면 Falling으로 바꿉니다. 걸을 수 없는 면에 막혔을 때의 미끄러짐과 턱 넘기는 C2-3에서 다룹니다.
+ *   바닥을 못 찾으면 Falling으로 바꿉니다. 걸을 수 없는 면에 막히면 면을 따라 미끄러집니다(언리얼 SlideAlongSurface). 턱 넘기는 아직 없습니다.
+ *   프레임 끝 속도는 실제로 움직인 거리 ÷ dt의 수평 성분입니다(언리얼 PhysWalking, MaintainHorizontalGroundVelocity).
  */
 
 #pragma once
@@ -76,7 +77,7 @@ namespace Engine {
 
     private:
         /**
-         * @brief Walking 한 프레임: 속도 계산 → 경사에 맞춘 sweep 이동 → 바닥 찾기와 간격 유지 또는 Falling 전환(언리얼 PhysWalking).
+         * @brief Walking 한 프레임: 속도 계산 → 경사에 맞춘 sweep 이동과 미끄러짐 → 바닥 찾기와 간격 유지 또는 Falling 전환 → 실제 이동으로 속도 갱신(언리얼 PhysWalking, MoveAlongFloor).
          * @param[in] DeltaTime 초 단위 시간 간격입니다.
          * @param[in] InputDirection 길이 1 이하로 제한한 수평 입력 방향입니다.
          * @param[in] HasRequest 이번 틱에 경로 요청이 있는지입니다.
@@ -97,11 +98,12 @@ namespace Engine {
         FVector ComputeGroundMovementDelta(const FVector& Delta, const FVector& FloorNormal) const;
 
         /**
-         * @brief 캡슐을 아래로 max(2.4 cm, 계단 높이 + 2.4 cm)만큼 쓸어 걸을 수 있는 바닥을 찾습니다(언리얼 FindFloor, ComputeFloorDist의 sweep 부분).
+         * @brief 캡슐을 아래로 max(2.4 cm, 계단 높이 + 2.4 cm)만큼 쓸어 걸을 수 있는 바닥을 찾습니다(언리얼 FindFloor, ComputeFloorDist).
          * @details 1) 키를 (반키 − 반경)의 10%만큼 줄인 캡슐을 그만큼 더 길게 쓸고, 결과 거리에서 줄인 만큼 뺍니다.
          *          2) 충돌점이 가장자리 허용 범위 밖이거나 시작부터 겹쳤으면, 반경을 0.15 cm 줄이고 키를 (반키 − 반경)의 90%만큼 줄인 캡슐로 다시 씁니다.
          *          3) 면 법선(ImpactNormal)이 걸을 수 있고 거리가 쓸어 본 거리 이내면 바닥입니다.
-         *          언리얼의 마지막 단계인 중심선 레이 검사는 아직 없습니다.
+         *          4) sweep이 걸을 수 없는 면에 먼저 닿았으면 캡슐 중심에서 아래로 선을 쏴, 중심 바로 밑이 걸을 수 있는 바닥인지 다시 봅니다.
+         *             예: 60° 사면 밑에 서면 캡슐은 사면에 먼저 닿지만 중심 밑 평지는 2.15 cm 아래에 있습니다.
          * @param[out] OutFloorDistance 캡슐 바닥에서 바닥면까지의 거리(m)입니다. 겹침을 빠져나와야 하면 음수일 수 있습니다.
          * @param[out] OutFloorNormal 바닥 면 법선입니다.
          * @return 걸을 수 있는 바닥을 찾았으면 true입니다.
@@ -133,6 +135,19 @@ namespace Engine {
          * @return 남은 시간 동안 면을 따라 옮길 이동입니다.
          */
         FVector ComputeSlideVector(const FVector& Delta, float Time, const FVector& Normal) const;
+
+        /**
+         * @brief 막은 면을 따라 남은 이동을 sweep으로 옮깁니다(언리얼 UMovementComponent::SlideAlongSurface, UCharacterMovementComponent::SlideAlongSurface).
+         * @details Walking 중 걸을 수 없는 위쪽 면이면 노멀의 Z를 0으로 눕혀 수직 벽처럼 다룹니다. 예: 60° 사면 노멀 (−0.866, 0, 0.5) → (−1, 0, 0).
+         *          눕히지 않으면 정면 Δ (0.1, 0, 0)이 (0.025, 0, 0.0433)으로 투영되어 사면을 오릅니다.
+         *          미끄러지다 두 번째로 막히면 그 자리에서 멈춥니다. 언리얼의 TwoWallAdjust는 아직 없습니다.
+         * @param[in] Delta 이번 프레임에 계획한 전체 이동입니다.
+         * @param[in] Time 남은 비율 0 ~ 1입니다.
+         * @param[in] Normal 막은 면의 접촉 노멀(mNormal)입니다.
+         * @param[in,out] Hit 막은 충돌입니다. 미끄러짐 sweep의 결과로 바뀝니다.
+         * @return 미끄러짐 sweep이 쓴 비율 0 ~ 1입니다. 미끄러지지 않았으면 0입니다.
+         */
+        float SlideAlongSurface(const FVector& Delta, float Time, const FVector& Normal, Engine::FHitResult& Hit);
 
         /**
          * @brief 미끄러진 이동이 원래 가려던 높이보다 위로 가면 그만큼 줄입니다(언리얼 HandleSlopeBoosting).
