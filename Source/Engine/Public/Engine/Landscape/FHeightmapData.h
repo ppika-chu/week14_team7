@@ -106,6 +106,7 @@ namespace Engine {
          * @brief 지형 로컬 광선이 칸 범위 안에서 처음 닿는 삼각형을 찾습니다(언리얼 Chaos FHeightField::Raycast와 같은 칸 순회).
          * @details 광선이 지나는 칸만 가까운 순서로 방문하고(DDA, Amanatides–Woo), 칸마다 GetHeightAtLocation과 같은 대각선
          *          (0,0)→(1,1)으로 나눈 삼각형 두 개를 검사합니다. 가까운 칸부터 보므로 처음 닿은 칸에서 멈춥니다.
+         *          렌더러가 뒷면을 그리지 않으므로 삼각형 밑면으로 들어오는 광선(지형 아래에서 위로)은 무시합니다.
          *          방향은 정규화하지 않아도 되며, t는 방향 길이 단위입니다. 예: 방향 = 끝점 − 시작점이면 t는 0~1입니다.
          * @param[in] LocalRay 지형 로컬 광선입니다.
          * @param[in] TimeEnter 검사를 시작할 t입니다. 보통 FBox::Intersects의 Entry입니다.

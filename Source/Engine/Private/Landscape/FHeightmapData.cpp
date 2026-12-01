@@ -234,10 +234,14 @@ namespace Engine {
             const FVector P01{GridToLocal(X, Y + 1)};
             const FVector P11{GridToLocal(X + 1, Y + 1)};
 
+            // 앞면만 맞힙니다. 광선 방향과 면 노멀(위쪽)이 같은 쪽을 보면 밑면으로 들어오는 것이라 렌더에 보이지 않는 면입니다.
+            // 예: 지형 아래 카메라에서 위로 쏜 광선은 방향 Z > 0, 노멀 Z > 0이라 내적이 양수 → 건너뜁니다.
+            const FVector LowerNormal{LowerTriangleNormal(*this, X, Y)};
+            const FVector UpperNormal{UpperTriangleNormal(*this, X, Y)};
             float LowerTime{};
             float UpperTime{};
-            const bool LowerHit{Core::Math::IntersectTriangle(LocalRay, P00, P10, P11, LowerTime) && LowerTime >= TimeEnter && LowerTime <= TimeExit};
-            const bool UpperHit{Core::Math::IntersectTriangle(LocalRay, P00, P11, P01, UpperTime) && UpperTime >= TimeEnter && UpperTime <= TimeExit};
+            const bool LowerHit{LocalRay.mDirection.Dot(LowerNormal) < 0.0f && Core::Math::IntersectTriangle(LocalRay, P00, P10, P11, LowerTime) && LowerTime >= TimeEnter && LowerTime <= TimeExit};
+            const bool UpperHit{LocalRay.mDirection.Dot(UpperNormal) < 0.0f && Core::Math::IntersectTriangle(LocalRay, P00, P11, P01, UpperTime) && UpperTime >= TimeEnter && UpperTime <= TimeExit};
 
             if (LowerHit || UpperHit) {
                 // 둘 다 닿으면(대각선 위를 스치는 경우) 가까운 쪽을 씁니다.
@@ -247,7 +251,7 @@ namespace Engine {
                 return FHeightmapHit{
                     Time,
                     LocalRay.mOrigin + LocalRay.mDirection * Time,
-                    UseLower ? LowerTriangleNormal(*this, X, Y) : UpperTriangleNormal(*this, X, Y),
+                    UseLower ? LowerNormal : UpperNormal,
                     X,
                     Y};
             }
