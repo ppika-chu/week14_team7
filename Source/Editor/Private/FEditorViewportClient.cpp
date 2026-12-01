@@ -7,6 +7,8 @@
 #include "Core/Types.h"
 #include "Editor/FEditorViewportClient.h"
 #include "Engine/Component/UCameraComponent.h"
+#include "Engine/Collision/FHitResult.h"
+#include "Engine/Landscape/ALandscape.h"
 #include "Engine/Component/UHeightFogComponent.h"
 #include "Engine/Component/UWindSourceComponent.h"
 #include "Engine/Component/UDecalComponent.h"
@@ -1171,6 +1173,20 @@ namespace Editor {
 
         for (const auto& Actor : World->GetPersistentLevel()->GetActors()) {
             if (!Actor->IsVisible()) {
+                continue;
+            }
+
+            // 지형 조각에는 CPU 메시가 없어 RaycastMesh로는 맞지 않습니다. 하이트맵 레이캐스트로 검사하고 지형 액터를 고릅니다.
+            // 지금까지 찾은 가장 가까운 거리까지만 검사해, 지형 앞에 있는 메시가 먼저 맞으면 그 메시가 남습니다.
+            if (const auto* Landscape{CoreUObject::Cast<Engine::ALandscape>(Actor.get())}; Landscape != nullptr) {
+                constexpr float LandscapePickDistance{10000.0f};
+                Engine::FHitResult Hit{};
+
+                if (mShowFlags.mPrimitives && !Actor->IsPendingDestroy() && Landscape->Raycast(Ray, std::min(Closest, LandscapePickDistance), Hit)) {
+                    Closest = Hit.mDistance.GetBase();
+                    Result = {Engine::EHitProxyType::Object, CoreUObject::MakeObjectRef(Actor)};
+                }
+
                 continue;
             }
 
