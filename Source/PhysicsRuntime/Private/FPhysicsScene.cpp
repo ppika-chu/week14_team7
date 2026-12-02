@@ -209,6 +209,7 @@ namespace PhysicsRuntime {
         PhysicsRuntime::PhysicsStats::DiscreteContactPairs.Add(static_cast<double>(SimulationStats.nbDiscreteContactPairsTotal));
         PhysicsRuntime::PhysicsStats::DynamicBodies.Set(static_cast<double>(mScene->getNbActors(physx::PxActorTypeFlag::eRIGID_DYNAMIC)));
         PhysicsRuntime::PhysicsStats::StaticBodies.Set(static_cast<double>(mScene->getNbActors(physx::PxActorTypeFlag::eRIGID_STATIC)));
+        PhysicsRuntime::PhysicsStats::HeightFields.Set(static_cast<double>(PxGetPhysics().getNbHeightFields()));
 
         return true;
     }
@@ -436,7 +437,8 @@ namespace PhysicsRuntime {
             OutHit.mBody = Touch.actor != nullptr ? PhysicsRuntime::FBodyInstance::FromPxActor(*Touch.actor) : nullptr;
             OutHit.mDistance = Distance;
             OutHit.mImpactPoint = PhysicsRuntime::ToFVector(Touch.position);
-            OutHit.mImpactNormal = PhysicsRuntime::ToFVector(Touch.normal);
+            OutHit.mNormal = PhysicsRuntime::ToFVector(Touch.normal);
+            OutHit.mImpactNormal = PhysicsRuntime::FindGeomOpposingNormal(physx::PxGeometryType::eSPHERE, Touch, Direction);
             OutHit.mPenetrationDepth = {};
             OutHit.mStartPenetrating = false;
         }

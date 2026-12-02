@@ -56,6 +56,11 @@ namespace Engine {
     Engine::FPrimitiveSceneProxy Engine::ULandscapeComponent::CreateSceneProxy() const {
         Engine::FPrimitiveSceneProxy Proxy{Engine::UPrimitiveComponent::CreateSceneProxy()};
         Proxy.mLandscape = mRenderData;
+        if (const auto* Landscape{CoreUObject::Cast<ALandscape>(GetOwner())}) {
+            const auto& Sizes{Landscape->GetTileSizes()};
+            Proxy.mLandscapeTileSizes = {Sizes.mR, Sizes.mG, Sizes.mB, Sizes.mA};
+            Proxy.mLandscapeTextures = Landscape->GetResolvedLayerTextures();
+        }
 
         return Proxy;
     }
@@ -68,6 +73,9 @@ namespace Engine {
         constexpr Int32 SizeVerts{ComponentSizeQuads + 1};
         auto Data{std::make_shared<Engine::FLandscapeRenderData>()};
         Data->mSizeVerts = SizeVerts;
+        Data->mSectionBaseX = mSectionBaseX;
+        Data->mSectionBaseY = mSectionBaseY;
+        Data->mLandscapeKey = reinterpret_cast<std::uintptr_t>(GetOwner());
 
         const bool Inside{mSectionBaseX >= 0 && mSectionBaseY >= 0 && mSectionBaseX + ComponentSizeQuads < Heightmap.mWidth && mSectionBaseY + ComponentSizeQuads < Heightmap.mHeight};
         float MinHeight{};

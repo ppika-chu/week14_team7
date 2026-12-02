@@ -5,6 +5,10 @@
 
 #include "LightingCommon.hlsli"
 
+#ifdef MACAW_LANDSCAPE
+#include "LandscapeMaterial.hlsli"
+#endif
+
 #if !defined(MACAW_GBUFFER)
 #include "PixelLighting.hlsli"
 #endif
@@ -25,14 +29,20 @@ struct FSurfaceMaterial {
  */
 FSurfaceMaterial ReadSurfaceMaterial(FPixelInput Input, bool IsFrontFace) {
     FSurfaceMaterial Surface = {(FSurfaceMaterial)0};
+#ifdef MACAW_LANDSCAPE
+    float4 Weights = ReadLandscapeWeights(Input.mUV);
+    Surface.mColor = BaseColor * Input.mColor * ReadLandscapeAlbedo(Input, Weights);
+    Surface.mNormal = ReadLandscapeNormal(Input, Weights);
+#else
     Surface.mColor = BaseColor * Input.mColor * BaseColorTexture.Sample(MaterialSampler, Input.mUV);
     Surface.mNormal = SafeNormal(Input.mNormal);
+#endif
 
 #if defined(MACAW_PREVIEW_FLOOR)
     Surface.mColor.rgb *= PreviewFloorGrid(Input.mUV, Surface.mNormal.z);
 #endif
 
-#if defined(HAS_NORMAL_MAP)
+#if defined(HAS_NORMAL_MAP) && !defined(MACAW_LANDSCAPE)
     Surface.mNormal = MappedNormal(Surface.mNormal, Input.mTangent, NormalMapTexture.Sample(MaterialSampler, Input.mUV).xyz);
 #endif
 

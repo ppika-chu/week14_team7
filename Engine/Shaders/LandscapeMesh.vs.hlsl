@@ -1,6 +1,6 @@
 /**
  * @file LandscapeMesh.vs.hlsl
- * @brief 지형 정점(위치·노멀·UV, 32바이트)을 일반 메시 정점으로 바꿔 공통 정점 처리(BuildPixelInput)에 넘깁니다.
+ * @brief 지형 정점(위치·노멀·UV)을 일반 메시 정점으로 바꿔 공통 정점 처리(BuildPixelInput)에 넘깁니다.
  * @details 언리얼 FLandscapeVertexFactory처럼 정점 입력만 지형용이고, 그 뒤 픽셀 셰이더·GBuffer·조명은 일반 머티리얼과 같습니다.
  *          월드 행렬은 ObjectConstants(b0)의 World, 노멀은 transpose(WorldInverse)로 옮깁니다(역전치 — 스케일이 축마다 달라도 노멀이 맞음).
  */
@@ -32,7 +32,7 @@ FPixelInput VertexMain(FLandscapeVertexInput Input) {
     Mesh.mPosition = Input.mPosition;
     Mesh.mNormal = Input.mNormal;
 
-    // 지형은 노멀맵을 쓰지 않으므로 접선은 로컬 +X로 둡니다.
+    // 공통 메시 출력의 로컬 접선입니다. 지형 레이어의 TBN은 월드 타일링 UV에 맞춰 계산합니다.
     Mesh.mTangent = float4(1.0f, 0.0f, 0.0f, 1.0f);
     Mesh.mUV = Input.mUV;
     Mesh.mColor = float4(1.0f, 1.0f, 1.0f, 1.0f);

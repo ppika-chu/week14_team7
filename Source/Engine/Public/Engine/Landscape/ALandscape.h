@@ -15,9 +15,57 @@
 
 #include "ALandscape.generated.h"
 
+struct FRay;
+
 namespace Engine {
 
     struct FHeightmapData;
+    struct FHitResult;
+    struct FLandscapeLayerTextures;
+
+    USTRUCT()
+    struct FLandscapeTexturePaths {
+        GENERATED_BODY()
+
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mSplatMap{};
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mR{};
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mG{};
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mB{};
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mA{};
+
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mNormalR{};
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mNormalG{};
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mNormalB{};
+        UPROPERTY(Edit, Serialize, Meta = (AssetType = "Texture"))
+        Core::FString mNormalA{};
+
+        bool operator==(const FLandscapeTexturePaths&) const = default;
+    };
+
+    /** @brief 각 레이어의 텍스처 한 장이 차지하는 월드 길이(m)입니다. */
+    USTRUCT()
+    struct FLandscapeTileSizes {
+        GENERATED_BODY()
+
+        UPROPERTY(Edit, Serialize)
+        float mR{1.0f};
+        UPROPERTY(Edit, Serialize)
+        float mG{1.0f};
+        UPROPERTY(Edit, Serialize)
+        float mB{1.0f};
+        UPROPERTY(Edit, Serialize)
+        float mA{1.0f};
+
+        bool operator==(const FLandscapeTileSizes&) const = default;
+    };
 
     /**
      * @brief 하이트맵 파일 경로를 씬에 저장하고, 읽은 높이 데이터 한 벌을 소유하는 지형 액터입니다.
@@ -76,6 +124,12 @@ namespace Engine {
          */
         bool SetHeightRange(float HeightRange);
 
+        const FLandscapeTileSizes& GetTileSizes() const;
+        bool SetTileSizes(const FLandscapeTileSizes& Sizes);
+        const FLandscapeTexturePaths& GetLayerTextures() const;
+        bool SetLayerTextures(const FLandscapeTexturePaths& Paths);
+        const std::shared_ptr<const FLandscapeLayerTextures>& GetResolvedLayerTextures() const;
+
         /**
          * @brief 저장된 경로에서 하이트맵을 다시 읽습니다. 실패하면 경고를 남기고 테스트 하이트맵을 씁니다.
          * @details 경로를 실제 파일 위치로 바꾸려면 월드의 에셋 관리자가 필요해서, 월드가 없으면 테스트 하이트맵만 만듭니다.
@@ -113,6 +167,17 @@ namespace Engine {
          */
         std::optional<FVector> GetNormalAtLocation(const FVector& WorldLocation) const;
 
+        /**
+         * @brief 월드 광선이 이 지형에 처음 닿는 점을 찾습니다(언리얼 지형 높이필드 라인 트레이스와 같은 순서).
+         * @details 조각(ULandscapeComponent) 상자로 후보를 고르고, 가까운 조각부터 그 안의 칸만 FHeightmapData::RaycastCells로 검사합니다.
+         *          렌더 메시와 같은 삼각형이라 보이는 표면과 정확히 일치합니다.
+         * @param[in] WorldRay 월드 광선입니다. 방향은 정규화하지 않아도 됩니다.
+         * @param[in] MaxDistance 검사할 최대 거리(m)입니다.
+         * @param[out] OutHit 닿으면 위치·거리·면 노멀·액터·조각을 채웁니다. 닿지 않으면 바꾸지 않습니다.
+         * @return 닿으면 true입니다.
+         */
+        bool Raycast(const FRay& WorldRay, float MaxDistance, Engine::FHitResult& OutHit) const;
+
     private:
         /**
          * @brief 하이트맵이 실제 내용(경로가 비었거나 Content 파일을 읽음)인지입니다. 월드 없이 만든 임시 테스트 지형이면 false입니다.
@@ -120,7 +185,7 @@ namespace Engine {
         bool IsHeightmapFinal() const;
 
         /**
-         * @brief 기존 ULandscapeComponent를 모두 지우고 하이트맵 크기에 맞게 다시 만듭니다.
+         * @brief 하이트맵 크기에 맞게 렌더·충돌 컴포넌트를 맞춥니다. 같은 시작 칸의 기존 컴포넌트는 다시 쓰고, 없는 칸만 새로 만들고, 남는 것은 지웁니다.
          * @details 컴포넌트 수 = (가로 − 1) / 64 × (세로 − 1) / 64. 예: 129×129 → 2×2 = 4개.
          *          컴포넌트 위치 = 시작 칸만큼 이동 × 루트 변환(언리얼 SetRelativeLocation(SectionBase)).
          *          루트가 없거나 하이트맵이 임시(IsHeightmapFinal false)면 아무것도 하지 않습니다. 씬을 열 때는 저장된 컴포넌트를 그대로 씁니다.
@@ -132,10 +197,14 @@ namespace Engine {
          */
         Int32 GetExpectedComponentCount() const;
 
+        void ResolveLayerTextures();
+        void MarkLandscapeMaterialDirty();
+
         /**
          * @brief 하이트맵 파일의 Content 기준 경로입니다. 비어 있으면 테스트 하이트맵을 씁니다.
+         * @details 디테일 패널은 텍스처 선택 칸으로 그립니다(USkyDomeComponent의 Panorama와 같은 Meta). 선택한 텍스처 에셋(xxx.png.masset)은 Setter가 원본 xxx.png로 바꿔 저장합니다.
          */
-        UPROPERTY(Edit, Serialize, Category = "Landscape", Name = "Heightmap", Getter = GetHeightmapPath, Setter = SetHeightmapPath)
+        UPROPERTY(Edit, Serialize, Category = "Landscape", Name = "Heightmap", Meta = (AssetType = "Texture"), Getter = GetHeightmapPath, Setter = SetHeightmapPath)
         Core::FString mHeightmapPath{};
 
         /**
@@ -143,6 +212,14 @@ namespace Engine {
          */
         UPROPERTY(Edit, Category = "Landscape", Name = "HeightRange", Getter = GetHeightRange, Setter = SetHeightRange)
         float mHeightRangeView{};
+
+        UPROPERTY(Edit, Serialize, Category = "Landscape", Name = "LayerTextures", Getter = GetLayerTextures, Setter = SetLayerTextures)
+        Engine::FLandscapeTexturePaths mLayerTextures{};
+
+        std::shared_ptr<const FLandscapeLayerTextures> mResolvedLayerTextures{};
+
+        UPROPERTY(Edit, Serialize, Category = "Landscape", Name = "TileSizeMeters", Getter = GetTileSizes, Setter = SetTileSizes)
+        Engine::FLandscapeTileSizes mTileSizes{};
 
         /**
          * @brief 읽은 높이 데이터 한 벌입니다. 렌더·충돌·내비가 같은 데이터를 공유하도록 shared_ptr로 둡니다.

@@ -12,6 +12,7 @@
 #include "Core/Guid.h"
 #include "Core/FRevision.h"
 #include "Core/Math/FMatrix.h"
+#include "Core/Math/FVector4.h"
 #include "Core/Math/FBox.h"
 #include "Engine/EPrimitiveType.h"
 #include "Engine/FDrawText.h"
@@ -30,6 +31,7 @@ namespace Asset {
 namespace Engine {
     struct FParticleRenderData;
     struct FLandscapeRenderData;
+    struct FLandscapeLayerTextures;
 }
 
 namespace Engine {
@@ -150,6 +152,8 @@ namespace Engine {
          * @brief 지형 컴포넌트의 정점 65×65이며 지형이 아니면 비어 있습니다. 하이트맵이 바뀔 때만 새로 만듭니다.
          */
         std::shared_ptr<const Engine::FLandscapeRenderData> mLandscape{};
+        std::shared_ptr<const Engine::FLandscapeLayerTextures> mLandscapeTextures{};
+        FVector4 mLandscapeTileSizes{1.0f, 1.0f, 1.0f, 1.0f};
     };
 
 }

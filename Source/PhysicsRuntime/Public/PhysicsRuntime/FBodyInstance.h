@@ -73,7 +73,15 @@ namespace PhysicsRuntime {
         FVector mImpactPoint{};
 
         /**
-         * @brief 막은 표면에서 이동한 바디 쪽을 향하는 법선입니다.
+         * @brief 접점에서 이동한 바디 쪽을 향하는 접촉 법선입니다(언리얼 FHitResult::Normal).
+         * @details 캡슐·구가 모서리에 닿으면 모서리에서 구 중심을 향하므로 면보다 기울어 있습니다. 시작부터 겹쳤으면 빠져나갈 방향입니다.
+         */
+        FVector mNormal{};
+
+        /**
+         * @brief 맞은 면의 법선입니다(언리얼 FHitResult::ImpactNormal).
+         * @details 캡슐·구로 쓸었을 때 상자는 접촉 법선에 들어 있는 면 중 이동 방향과 가장 반대인 면, 하이트필드·삼각형 메시는 맞은 삼각형의 법선입니다.
+         *          그 밖의 형상이나 시작부터 겹친 경우는 mNormal과 같습니다.
          */
         FVector mImpactNormal{};
 
@@ -274,6 +282,19 @@ namespace PhysicsRuntime {
         bool Sweep(const FVector& Delta, PhysicsRuntime::FBodySweepHit& OutHit, const PhysicsRuntime::FIgnoreBodyPredicate& ShouldIgnore = {}, const FVector& StartOffset = {}) const;
 
         /**
+         * @brief 바디 형상 대신, 바디 위치에 세운 Z축 캡슐을 Delta만큼 쓸어 처음 막히는 바디를 찾습니다.
+         * @details 캐릭터 바닥 찾기처럼 크기를 줄인 캡슐로 쓸 때 씁니다(언리얼 FloorSweepTest).
+         * @param[in] Delta 이동할 월드 변위(m)입니다.
+         * @param[in] Radius 캡슐 반지름(m)이며, 0보다 커야 합니다.
+         * @param[in] HalfHeight 반구까지 포함한 캡슐 반키(m)입니다. Radius보다 작으면 Radius로 올립니다.
+         * @param[out] OutHit 막힌 지점의 정보이며, 막히지 않으면 바꾸지 않습니다.
+         * @param[in] ShouldIgnore true를 반환한 바디는 무시합니다. 비어 있으면 자기 강체만 무시합니다.
+         * @return 응답이 Block인 바디에 막혔으면 true입니다.
+         * @note 충돌 응답 합치기와 시작부터 겹친 바디 처리는 Sweep과 같습니다.
+         */
+        bool SweepCapsule(const FVector& Delta, Core::FLength Radius, Core::FLength HalfHeight, PhysicsRuntime::FBodySweepHit& OutHit, const PhysicsRuntime::FIgnoreBodyPredicate& ShouldIgnore = {}) const;
+
+        /**
          * @brief PhysX 강체에서 그 강체를 만든 바디 인스턴스를 찾습니다.
          * @param[in] Actor 조회할 PhysX 강체입니다.
          * @return 바디 인스턴스의 비소유 주소이며, userData가 비어 있으면 nullptr입니다.
@@ -466,11 +487,32 @@ namespace PhysicsRuntime {
          */
         void UpdateMassProperties(physx::PxRigidDynamic& Dynamic) const;
 
+    public:
+
         /**
          * @brief 충돌 참여 방식과 응답을 실제 바디의 모든 형상 플래그와 필터 데이터에 반영합니다.
+         * @details word0에 응답 값을 대입하고 쿼리·시뮬레이션 참여 플래그를 정합니다. 다른 word는 건드리지 않습니다.
+         *          InitBody는 안에서 부르고, 강체를 직접 만들어 SetPhysicsActor로 넘긴 쪽(예: 지형 충돌)은 그 뒤에 직접 부릅니다.
+         *          언리얼에서 컴포넌트가 FPhysicsFilterBuilder로 형상 필터를 채우는 단계에 해당합니다.
          * @note 바디가 없으면 아무 일도 하지 않습니다.
          */
         void ApplyCollisionSettings() const;
+
+        /**
+         * @brief 바깥에서 만든 PhysX 강체를 이 바디의 강체로 받습니다. 언리얼 FBodyInstance::SetPhysicsActor와 같은 자리입니다.
+         * @details 강체 생성, 형상 부착, userData, 필터, 씬 추가는 호출한 쪽이 합니다(언리얼 ULandscapeHeightfieldCollisionComponent::OnCreatePhysicsState).
+         *          이 함수는 소유권과 씬만 기록합니다. 형상 크기는 형상 배율에 이미 들어 있으므로 바디 스케일은 1로 둡니다.
+         *          기존 강체가 있으면 먼저 해제하지만, SetOwnerComponent로 기록한 소유자는 그대로 둡니다.
+         * @param[in] Actor 소유권을 넘길 강체입니다. userData는 이 바디 주소여야 sweep·overlap 질의에 잡힙니다.
+         * @param[in] Scene 강체를 넣을 물리 장면입니다. 이 바디가 해제될 때까지 유지되어야 합니다.
+         */
+        void SetPhysicsActor(std::unique_ptr<physx::PxRigidActor, PhysicsRuntime::FPhysXRelease> Actor, PhysicsRuntime::FPhysicsScene& Scene);
+
+        /**
+         * @brief 바디를 소유하는 컴포넌트를 기록합니다. 언리얼 FBodyInstance::OwnerComponent에 대입하는 것과 같습니다.
+         * @param[in] Component 소유 컴포넌트의 비소유 주소입니다.
+         */
+        void SetOwnerComponent(Engine::UPrimitiveComponent* Component);
 
     private:
 

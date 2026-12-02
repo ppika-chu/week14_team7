@@ -19,6 +19,9 @@
 #include "Engine/Tick/FTickTaskManager.h"
 #include "Engine/FWindField.h"
 
+#include "Core/Math/FRay.h"
+
+#include <optional>
 #include <utility>
 
 #include "UWorld.generated.h"
@@ -213,6 +216,36 @@ namespace Engine {
         Engine::UCameraComponent* GetActiveCamera() const;
 
         /**
+         * @brief 게임 뷰포트에서 커서를 보일지 정합니다(언리얼 PlayerController::bShowMouseCursor).
+         * @details 기본값 false면 게임 입력 포커스가 있는 동안 마우스를 캡처해 시점 조작에 씁니다.
+         *          true면 캡처하지 않고 커서를 보이며, 왼쪽 클릭 위치를 월드 레이로 바꿉니다.
+         * @param[in] Show 커서를 보이려면 true입니다.
+         */
+        void SetShowMouseCursor(bool Show);
+
+        /**
+         * @brief 게임 뷰포트에서 커서를 보일지 반환합니다.
+         * @return 커서를 보여야 하면 true입니다.
+         */
+        bool ShouldShowMouseCursor() const;
+
+        /**
+         * @brief 게임 뷰포트가 매 프레임 넘겨주는 커서 아래 월드 광선을 저장합니다.
+         * @details 언리얼은 PlayerController가 뷰포트에서 직접 얻지만 Macaw에는 PlayerController가 없어 월드가 들고 있습니다.
+         * @param[in] Ray 커서가 보이면 커서 아래 광선, 숨겨졌거나 뷰포트 밖이면 nullopt입니다.
+         */
+        void SetCursorRay(const std::optional<FRay>& Ray);
+
+        /**
+         * @brief 커서 아래 광선이 처음 닿는 지형 지점을 찾습니다(언리얼 APlayerController::GetHitResultUnderCursor).
+         * @details 언리얼과 달리 지형만 검사합니다(RaycastLandscape). 예: 커서가 언덕을 가리키면 그 표면 위치와 노멀입니다.
+         * @param[in] MaxDistance 검사할 최대 거리(m)입니다.
+         * @param[out] OutHit 닿으면 위치·노멀·거리를 채웁니다.
+         * @return 커서가 보이고 지형에 닿으면 true입니다.
+         */
+        bool GetHitResultUnderCursor(float MaxDistance, Engine::FHitResult& OutHit) const;
+
+        /**
          * @brief 월드 소속을 검증하여 입력 대상 액터를 선택하거나 해제합니다.
          * @param[in,out] Actor 조회하거나 변경할 액터이며 소유권을 이전하지 않습니다.
          * @return 요청한 처리를 완료하면 true, 실패하면 false입니다.
@@ -398,7 +431,8 @@ namespace Engine {
         void SendAllEndOfFrameUpdates();
 
         /**
-         * @brief 월드 프리미티브의 메시를 검사하여 광선에 가장 가까운 충돌을 찾습니다.
+         * @brief 월드 프리미티브의 메시와 지형을 검사하여 광선에 가장 가까운 충돌을 찾습니다.
+         * @details 지형은 ALandscape::Raycast로 검사하며, 맞으면 액터는 지형, 컴포넌트는 맞은 지형 조각입니다.
          * @param[in] Ray 교차를 검사하거나 역투영 결과를 기록할 광선입니다.
          * @param[in,out] Hit 교차 성공 시 충돌 위치와 거리를 기록합니다.
          * @return 조건을 만족하거나 작업이 성공하면 true, 그렇지 않으면 false입니다.
@@ -408,13 +442,24 @@ namespace Engine {
         bool Raycast(const FRay& Ray, Engine::FWorldHit& Hit, const Engine::AActor* Ignored = nullptr) const;
 
         /**
-         * @brief 광선과 처음 만나는 메시를 찾아 값으로 반환합니다.
+         * @brief 광선과 처음 만나는 메시나 지형을 찾아 값으로 반환합니다. Lua World.Raycast가 씁니다.
          * @param[in] Origin 광선 시작점입니다.
          * @param[in] Direction 광선 방향이며 정규화하지 않아도 됩니다.
          * @param[in] Ignored 건너뛸 액터이며 nullptr이면 모두 검사합니다.
          * @return 찾은 결과이며, 맞은 것이 없으면 액터 핸들이 유효하지 않습니다.
          */
         Engine::FWorldHit Raycast(const FVector& Origin, const FVector& Direction, const Engine::AActor* Ignored) const;
+
+        /**
+         * @brief 월드의 모든 지형(ALandscape) 중 광선이 가장 가깝게 닿는 점을 찾습니다(언리얼 지형 대상 LineTraceSingle).
+         * @details 지형마다 ALandscape::Raycast를 부르고 월드 거리가 가장 짧은 결과를 고릅니다.
+         *          Raycast와 달리 메시는 보지 않고 노멀까지 돌려주므로, 커서 아래 지형 찾기(클릭 이동)에 씁니다.
+         * @param[in] Ray 월드 광선입니다. 방향은 정규화하지 않아도 됩니다.
+         * @param[in] MaxDistance 검사할 최대 거리(m)입니다.
+         * @param[out] OutHit 닿으면 가장 가까운 결과를 채웁니다. 닿지 않으면 바꾸지 않습니다.
+         * @return 지형에 닿으면 true입니다.
+         */
+        bool RaycastLandscape(const FRay& Ray, float MaxDistance, Engine::FHitResult& OutHit) const;
 
         /**
          * @brief 이름으로 살아 있는 액터를 찾습니다.
@@ -493,6 +538,12 @@ namespace Engine {
         void UpdateOverlaps();
 
         /**
+         * @brief 첫 ACharacter를 첫 APlayerStart의 위치·회전으로 옮깁니다(언리얼 AGameModeBase::RestartPlayer 역할).
+         * @details 게임 모드가 없으므로 BeginPlay가 액터 BeginPlay 전에 부릅니다. 둘 중 하나라도 없으면 아무것도 하지 않습니다.
+         */
+        void RestartPlayer();
+
+        /**
          * @brief 가장 바깥 전달 범위 이후 종료 요청과 액터 삭제 및 월드 종료를 처리합니다.
          */
         void FlushPendingActors();
@@ -548,6 +599,16 @@ namespace Engine {
          * @brief 활성 카메라 컴포넌트의 비소유 객체 핸들입니다.
          */
         CoreUObject::TObjectRef<Engine::UCameraComponent> mActiveCamera{};
+
+        /**
+         * @brief 게임 뷰포트에서 커서를 보일지입니다. 게임 스크립트가 정합니다.
+         */
+        bool mShowMouseCursor{};
+
+        /**
+         * @brief 게임 뷰포트가 이번 프레임에 넘겨준 커서 아래 월드 광선입니다.
+         */
+        std::optional<FRay> mCursorRay{};
 
         /**
          * @brief 실행 중에만 영속 레벨에 존재하는 카메라 관리자 액터의 핸들입니다.

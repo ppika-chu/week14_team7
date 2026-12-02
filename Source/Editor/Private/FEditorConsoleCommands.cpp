@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <format>
 #include <optional>
 #include <sstream>
 #include <type_traits>
@@ -350,6 +351,47 @@ namespace Editor {
             return Settings.mFilter == RenderCore::EShadowFilter::Hard ? "hard" : Settings.mFilter == RenderCore::EShadowFilter::PCF ? "pcf" : "pcss";
         });
 
+        // 지형 LOD 문턱값. r.shadow.*와 같이 Get → 값 바꾸기 → Set이고, 값 없이 입력하면 현재 값을 보여 줍니다.
+        const auto RegisterLandscapeLod{[this](Core::FString Name, Core::FString Usage, float RenderCore::FLandscapeLodSettings::*Field, float Minimum) {
+            mConsoleCommands.Register({std::move(Name), std::move(Usage), {}, [this, Field, Minimum](const Editor::FConsoleInvocation& Invocation) {
+                const std::optional<Core::FString> Value{ReadConsoleValue(Invocation.mArguments)};
+                RenderCore::IRendererModule* Renderer{GetRenderer()};
+
+                if (!Value) {
+                    AddLog(MakeUsage(Invocation));
+
+                    return;
+                }
+
+                if (Renderer == nullptr) {
+                    AddLog(Lowercase(Invocation.mName) + ": renderer is unavailable.");
+
+                    return;
+                }
+
+                RenderCore::FLandscapeLodSettings Settings{Renderer->GetLandscapeLodSettings()};
+                float& Current{Settings.*Field};
+
+                if (!Value->empty()) {
+                    float Parsed{};
+                    const auto [End, Error]{std::from_chars(Value->data(), Value->data() + Value->size(), Parsed)};
+
+                    if (Error != std::errc{} || End != Value->data() + Value->size() || Parsed < Minimum) {
+                        AddLog(MakeUsage(Invocation));
+
+                        return;
+                    }
+
+                    Current = Parsed;
+                    Renderer->SetLandscapeLodSettings(Settings);
+                }
+
+                AddLog(Lowercase(Invocation.mName) + " = " + std::format("{}", Current));
+            }});
+        }};
+        RegisterLandscapeLod("r.landscape.LOD0ScreenSize", "[value > 0] (LOD 0 threshold, default 0.35)", &RenderCore::FLandscapeLodSettings::mLOD0ScreenSize, 0.0001f);
+        RegisterLandscapeLod("r.landscape.LODDistribution", "[value >= 1.01] (next threshold = previous / value, default 2)", &RenderCore::FLandscapeLodSettings::mLODDistribution, 1.01f);
+
         const auto RegisterShowFlag{[this](Core::FString Name, bool Engine::FEngineShowFlags::*Field) {
             mConsoleCommands.Register({std::move(Name), "[on/off]", {"on", "off"}, [this, Field](const Editor::FConsoleInvocation& Invocation) {
                 const std::optional<Core::FString> State{ReadConsoleValue(Invocation.mArguments)};
@@ -375,6 +417,9 @@ namespace Editor {
             }});
         }};
         RegisterShowFlag("ShowFlag.Fog", &Engine::FEngineShowFlags::mFog);
+        RegisterShowFlag("ShowFlag.LandscapeWireframe", &Engine::FEngineShowFlags::mLandscapeWireframe);
+        RegisterShowFlag("ShowFlag.LandscapeLODColoration", &Engine::FEngineShowFlags::mLandscapeLODColoration);
+        RegisterShowFlag("ShowFlag.LandscapeStitching", &Engine::FEngineShowFlags::mLandscapeStitching);
         RegisterShowFlag("ShowFlag.DepthOfField", &Engine::FEngineShowFlags::mDepthOfField);
         RegisterShowFlag("ShowFlag.FXAA", &Engine::FEngineShowFlags::mFXAA);
         RegisterShowFlag("ShowFlag.Shadows", &Engine::FEngineShowFlags::mShadows);

@@ -9,6 +9,7 @@
 #include "Editor/FEditorViewportClient.h"
 #include "Core/Input.h"
 #include "Editor/FViewportStatistics.h"
+#include "Engine/FGameViewportClient.h"
 
 #include <functional>
 
@@ -142,18 +143,30 @@ namespace Editor {
         void SetPlayClient(Engine::FViewportClient* Client);
 
         /**
-         * @brief PIE 뷰포트가 마우스와 키보드 입력을 캡처했는지 반환합니다.
-         * @return 검사 조건을 만족하면 true, 그렇지 않으면 false입니다.
+         * @brief PIE 뷰포트가 게임 입력 포커스를 가졌는지 반환합니다. 마우스 캡처와 별개입니다.
+         * @return 게임이 키·마우스 입력을 받아야 하면 true입니다.
          */
-        bool IsPlayInputCaptured() const;
+        bool IsPlayInputFocused() const;
 
         /**
-         * @brief 뷰포트의 게임 입력 캡처를 요청합니다.
+         * @brief 게임 입력 포커스가 있고 커서가 보이며 뷰포트 이미지 위에 있을 때의 커서 좌표입니다.
+         * @return 렌더 타깃 픽셀 기준 커서 좌표이며, 캡처 중이거나 뷰포트 밖이면 nullopt입니다.
+         */
+        const std::optional<Engine::FGameViewportCursor>& GetPlayCursor() const;
+
+        /**
+         * @brief 게임 월드가 커서를 보이길 원하는지 전달합니다. false면 포커스가 있는 동안 마우스를 캡처합니다.
+         * @param[in] Show FGameViewportClient::ShouldShowMouseCursor 결과입니다.
+         */
+        void SetPlayShowCursor(bool Show);
+
+        /**
+         * @brief 다음 처리에서 뷰포트가 게임 입력 포커스를 갖도록 요청합니다.
          */
         void CapturePlayInput();
 
         /**
-         * @brief 뷰포트의 게임 입력 캡처를 해제합니다.
+         * @brief 게임 입력 포커스와 마우스 캡처를 모두 해제해 입력을 에디터로 돌려줍니다.
          */
         void ReleasePlayInput();
 
@@ -200,9 +213,24 @@ namespace Editor {
         Engine::FViewportClient* mPlayClient{};
 
         /**
-         * @brief PIE 뷰포트가 입력 캡처를 소유하는지 나타냅니다.
+         * @brief PIE 뷰포트가 마우스 캡처를 소유하는지 나타냅니다.
          */
         bool mPlayInputCaptured{};
+
+        /**
+         * @brief PIE 뷰포트가 게임 입력 포커스를 가졌는지 나타냅니다. 커서가 보여도 true일 수 있습니다.
+         */
+        bool mPlayInputFocused{};
+
+        /**
+         * @brief 이번 프레임의 게임 커서 좌표입니다. DrawContents가 갱신합니다.
+         */
+        std::optional<Engine::FGameViewportCursor> mPlayCursor{};
+
+        /**
+         * @brief 게임 월드가 커서를 보이길 원하는지입니다. PIE 세션이 매 프레임 전달합니다.
+         */
+        bool mPlayShowCursor{};
 
         /**
          * @brief 게임 입력 캡처를 다음 처리 시도까지 예약했는지 나타냅니다.

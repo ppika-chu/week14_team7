@@ -449,6 +449,13 @@ namespace Engine {
          */
         void OnDestroyPhysicsState() override;
 
+        /**
+         * @brief 강체를 직접 만들어 바디에 넣는 하위 클래스(예: 지형 충돌)가 쓰는 수정 가능한 바디 인스턴스입니다.
+         * @details 언리얼에서 컴포넌트가 BodyInstance 멤버에 바로 대입하는 것(ULandscapeHeightfieldCollisionComponent::OnCreatePhysicsState)과 같은 용도입니다.
+         * @return 이 객체가 보관하는 값의 참조입니다.
+         */
+        PhysicsRuntime::FBodyInstance& GetMutableBodyInstance();
+
     private:
 
         friend class UMovementComponent;

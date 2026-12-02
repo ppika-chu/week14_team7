@@ -79,6 +79,7 @@ namespace Editor {
         mPlayInputCaptured = false;
         mImageSize = {};
         mDrawList = nullptr;
+        mPlayCursor.reset();
         mMouseCaptured = false;
         mViewport.reset();
     }
@@ -140,7 +141,9 @@ namespace Editor {
         mMouseCaptured = false;
         mPlayClient = Client;
         mPlayInputCaptured = false;
+        mPlayInputFocused = false;
         mPlayInputPending = false;
+        mPlayCursor.reset();
 
         if (mViewport != nullptr) {
             mViewport->SetClient(GetActiveClient());
@@ -148,10 +151,18 @@ namespace Editor {
     }
 
     /**
-     * @brief PIE 뷰포트가 마우스와 키보드 입력을 캡처했는지 반환합니다.
+     * @brief PIE 뷰포트가 게임 입력 포커스를 가졌는지 반환합니다. 마우스 캡처와 별개입니다.
      */
-    bool Editor::FEditorViewport::IsPlayInputCaptured() const {
-        return mPlayInputCaptured;
+    bool Editor::FEditorViewport::IsPlayInputFocused() const {
+        return mPlayInputFocused;
+    }
+
+    const std::optional<Engine::FGameViewportCursor>& Editor::FEditorViewport::GetPlayCursor() const {
+        return mPlayCursor;
+    }
+
+    void Editor::FEditorViewport::SetPlayShowCursor(bool Show) {
+        mPlayShowCursor = Show;
     }
 
     void FEditorViewport::CapturePlayInput() {
@@ -160,6 +171,8 @@ namespace Editor {
 
     void FEditorViewport::ReleasePlayInput() {
         mPlayInputPending = false;
+        mPlayInputFocused = false;
+        mPlayCursor.reset();
         SetPlayInputCaptured(false);
     }
 
@@ -246,7 +259,7 @@ namespace Editor {
                 const char* PlayStatus{};
 
                 if (mPlayClient != nullptr) {
-                    PlayStatus = mPlayInputCaptured ? "Playing | Shift+F1: Release input | Esc: Stop" : "Playing | Click viewport to control | Esc: Stop";
+                    PlayStatus = mPlayInputFocused ? "Playing | Shift+F1: Release input | Esc: Stop" : "Playing | Click viewport to control | Esc: Stop";
                 }
 
                 Editor::ViewportToolbar::Draw(&mClient, Region.x, AllowInput, PlayStatus, SetViewType, DrawLayout);
@@ -276,16 +289,21 @@ namespace Editor {
                         mPlayInputPending = false;
                     }
 
+                    // 게임 입력 포커스와 마우스 캡처를 나눕니다. 포커스는 클릭으로 얻고, 캡처는 게임이 커서를 숨길 때만 씁니다.
                     if (Blocked || (Input.IsDown(EKey::Shift) && Input.WasPressed(EKey::F1))) {
-                        SetPlayInputCaptured(false);
+                        mPlayInputFocused = false;
                     } else if (Pending || (Hovered && LeftPressed)) {
                         ImGui::SetWindowFocus();
 
-                        SetPlayInputCaptured(true);
+                        mPlayInputFocused = true;
                     } else if (Input.LostFocusThisFrame() || ImGui::GetIO().WantTextInput || !ImGui::IsWindowFocused()) {
-                        SetPlayInputCaptured(false);
-                    } else {
-                        SetPlayInputCaptured(mPlayInputCaptured);
+                        mPlayInputFocused = false;
+                    }
+
+                    SetPlayInputCaptured(mPlayInputFocused && !mPlayShowCursor);
+
+                    if (mPlayInputFocused && mPlayShowCursor && Hovered) {
+                        mPlayCursor = Engine::FGameViewportClient::MakeCursor(Input.GetMousePosition(), mImageOrigin, mImageSize, {static_cast<float>(Target->GetWidth()), static_cast<float>(Target->GetHeight())});
                     }
 
                     return;

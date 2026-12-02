@@ -7,6 +7,7 @@
 #pragma once
 
 #include "Platform/Window.h"
+#include "Engine/FGameViewportClient.h"
 
 #include <d3d11.h>
 #include <dxgi.h>
@@ -69,10 +70,18 @@ namespace Editor {
         bool IsOpen() const;
 
         /**
-         * @brief PIE 창의 입력 캡처 상태를 갱신하고 조회합니다.
-         * @return 게임 입력이 캡처되어 있으면 true입니다.
+         * @brief PIE 창의 게임 입력 포커스와 마우스 캡처를 갱신합니다.
+         * @details 창을 클릭하면 포커스를 얻고, 포커스가 있는 동안 게임이 커서를 숨기면 캡처합니다.
+         * @param[in] ShowCursor 게임 월드가 커서를 보이길 원하면 true입니다.
+         * @return 게임 입력 포커스가 있으면 true입니다.
          */
-        bool IsInputCaptured();
+        bool UpdateInputFocus(bool ShowCursor);
+
+        /**
+         * @brief 포커스가 있고 커서가 보이며 창 안에 있을 때의 커서 좌표입니다.
+         * @return 창 클라이언트 픽셀 좌표이며, 캡처 중이거나 밖이면 nullopt입니다.
+         */
+        std::optional<Engine::FGameViewportCursor> GetCursor() const;
 
         /**
          * @brief 게임의 마우스 캡처를 해제하고 입력 전달 상태를 정리합니다.
@@ -122,9 +131,14 @@ namespace Editor {
         bool mCloseRequested{};
 
         /**
-         * @brief 별도 PIE 창이 게임 입력을 캡처했는지 나타냅니다.
+         * @brief 별도 PIE 창이 마우스 캡처를 가졌는지 나타냅니다.
          */
         bool mInputCaptured{};
+
+        /**
+         * @brief 별도 PIE 창이 게임 입력 포커스를 가졌는지 나타냅니다.
+         */
+        bool mInputFocused{};
     };
 
 }

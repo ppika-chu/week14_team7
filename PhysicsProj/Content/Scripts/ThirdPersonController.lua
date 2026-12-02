@@ -3,16 +3,15 @@ local State = {
     mAlternateHit = false,
 }
 
+-- 가속·제동·중력·점프 높이·턱 높이·경사 한계는 캐릭터의 CharacterMovement 컴포넌트 설정을 씁니다.
+-- 보통 걷기 속력은 CharacterMovement의 Max Walk Speed(시작할 때 읽음)이고, 아래 배율을 곱해 상태별 속력을 정합니다.
+-- 예: Max Walk Speed 3.5 → 걷기 1.5, 달리기 6.0, 수영 2.2, 구르기 4.4 m/s
 local Settings = {
-    MoveSpeed = 3.5,
-    WalkSpeed = 1.5,
-    SprintSpeed = 6.0,
-    Acceleration = 24.0,
-    JumpSpeed = 6.0,
-    Gravity = 15.0,
+    WalkScale = 1.5 / 3.5,
+    SprintScale = 6.0 / 3.5,
+    SwimScale = 2.2 / 3.5,
+    RollScale = 4.4 / 3.5,
     TurnSpeed = 10.0,
-    StepHeight = 0.35,
-    WalkableFloorZ = 0.7,
     CameraDistance = 4.0,
     LookSensitivity = 0.003,
 }
@@ -46,10 +45,6 @@ local function Axis(Positive, Negative)
     return (Input.IsDown(Positive) and 1 or 0) - (Input.IsDown(Negative) and 1 or 0)
 end
 
-local function Dot(A, B)
-    return A.x * B.x + A.y * B.y + A.z * B.z
-end
-
 local function UpdateAnimation()
     State.mMesh:SetAnimGraphFloat("Speed", State.mSpeed)
     State.mMesh:SetAnimGraphFloat("VerticalSpeed", State.mVerticalSpeed)
@@ -67,7 +62,7 @@ end
 
 local function ResetPlayer()
     Actor:SetActorTransform(State.mSpawn)
-    State.mVelocity = Vector.new(0, 0, 0)
+    State.mMovement:StopMovementImmediately()
     State.mVerticalSpeed = 0
     State.mFacing = 0
     State.mYaw = 0
@@ -151,110 +146,20 @@ local function UpdateControls()
             StartAction("Sword_Attack")
         elseif Input.WasPressed(Key.K) then
             StartAction("Spell_Simple_Shoot")
-        elseif Input.WasPressed(Key.MouseLeft) then
+        elseif Input.WasPressed(Key.MouseLeft) and not Input.ShouldShowMouseCursor() then
+            -- 커서가 보이면 왼쪽 클릭은 클릭 이동(지형 피킹)에 쓰므로 펀치하지 않습니다.
             StartAction(State.mAim and "Pistol_Shoot" or (State.mAlternatePunch and "Punch_Cross" or "Punch_Jab"))
             State.mAlternatePunch = not State.mAlternatePunch
         end
     end
 
     if Input.WasPressed(Key.Space) and State.mGrounded and State.mBusy == "" and not State.mSwim and not State.mDance then
-        State.mGrounded = false
-        State.mVerticalSpeed = Settings.JumpSpeed
+        Actor:Jump()
     end
 end
 
--- Delta를 쓸어 옮기다 Hit에서 막혔을 때, 남은 이동을 막은 면을 따라 미끄러뜨립니다.
-local function SlideMove(Delta, Hit)
-    for _ = 1, 3 do
-        if not Hit.BlockingHit then
-            return
-        end
-
-        local Remaining = Delta * (1 - Hit.Time)
-        local Normal = Hit.Normal
-
-        -- 걸을 수 없는 면(벽)에서는 위로 타고 오르지 않도록 수평 성분만으로 미끄러집니다.
-        if Normal.z < Settings.WalkableFloorZ then
-            Normal = Vector.new(Normal.x, Normal.y, 0)
-            if Normal:LengthSquared() < 0.000001 then
-                return
-            end
-            Normal = Normal:Normalized()
-        end
-
-        Delta = Remaining - Normal * Dot(Remaining, Normal)
-        if Delta:LengthSquared() < 0.00000001 then
-            return
-        end
-
-        _, Hit = Actor:AddActorWorldOffset(Delta, true)
-    end
-end
-
--- 계단처럼 낮은 턱에 막히면 StepHeight만큼 올라가 이동한 뒤 내려와, 딛을 수 있는 바닥이면 받아들입니다.
-local function TryStepUp(Delta)
-    local Start = Actor:GetActorLocation()
-    Actor:AddActorWorldOffset(UnitZ * Settings.StepHeight, true)
-    local Raised = Actor:GetActorLocation().z - Start.z
-    local _, Forward = Actor:AddActorWorldOffset(Delta, true)
-    local _, Floor = Actor:AddActorWorldOffset(UnitZ * -(Raised + 0.05), true)
-
-    local Advanced = Actor:GetActorLocation() - Start
-    local Progress = Vector.new(Advanced.x, Advanced.y, 0):LengthSquared()
-    if not Floor.BlockingHit or Floor.Normal.z < Settings.WalkableFloorZ or (Forward.BlockingHit and Progress < 0.000001) then
-        Actor:SetActorLocation(Start)
-        return false
-    end
-
-    return true
-end
-
--- 캡슐(루트 컴포넌트)을 PhysX로 쓸어 수평으로 옮깁니다. 낮은 턱은 올라서고, 나머지는 막은 면을 따라 미끄러집니다.
-local function MoveHorizontal(Delta)
-    if Delta:LengthSquared() < 0.0000000001 then
-        return
-    end
-
-    local _, Hit = Actor:AddActorWorldOffset(Delta, true)
-    if not Hit.BlockingHit then
-        return
-    end
-
-    if State.mGrounded and Hit.Normal.z < Settings.WalkableFloorZ and TryStepUp(Delta * (1 - Hit.Time)) then
-        return
-    end
-
-    SlideMove(Delta, Hit)
-end
-
--- 아래로 쓸어 바닥을 찾습니다. 서 있던 중이면 StepHeight까지 내려가 계단과 경사로를 따라 붙습니다.
-local function MoveVertical(VerticalDistance)
-    if VerticalDistance > 0 then
-        local _, Ceiling = Actor:AddActorWorldOffset(UnitZ * VerticalDistance, true)
-        if Ceiling.BlockingHit then
-            State.mVerticalSpeed = 0
-        end
-        State.mGrounded = false
-        return
-    end
-
-    local Start = Actor:GetActorLocation()
-    local Probe = State.mGrounded and math.min(VerticalDistance, -Settings.StepHeight) or VerticalDistance
-    local _, Floor = Actor:AddActorWorldOffset(UnitZ * Probe, true)
-
-    if Floor.BlockingHit and Floor.Normal.z >= Settings.WalkableFloorZ then
-        State.mGrounded = true
-        State.mVerticalSpeed = 0
-        return
-    end
-
-    -- 바닥을 붙잡으려고 더 내려간 만큼은 되돌리고 낙하를 시작합니다.
-    if State.mGrounded and not Floor.BlockingHit then
-        Actor:SetActorLocation(Start + UnitZ * VerticalDistance)
-    end
-    State.mGrounded = false
-end
-
+-- 이동은 캐릭터의 UCharacterMovementComponent가 맡습니다(가속·제동, 경사, 벽 미끄러짐, 턱 넘기, 낙하).
+-- 여기서는 이번 프레임의 최고 속력과 입력 방향만 넘기고, 애니메이션에 쓸 속도와 공중 여부를 읽어 옵니다.
 local function MovePlayer(Step)
     local Forward = Vector.new(math.cos(State.mYaw), math.sin(State.mYaw), 0)
     local Right = Vector.new(-Forward.y, Forward.x, 0)
@@ -263,39 +168,50 @@ local function MovePlayer(Step)
         Direction = Direction:Normalized()
     end
 
-    local Sprint = Input.IsDown(Key.Shift) or Input.IsDown(Key.LeftShift) or Input.IsDown(Key.RightShift)
-    local TargetSpeed = State.mSwim and 2.2 or ((State.mCrouch or State.mAim or Input.IsDown(Key.Z)) and Settings.WalkSpeed or (Sprint and Settings.SprintSpeed or Settings.MoveSpeed))
-    local Rolling = State.mBusy == "Action" and State.mActionName == "Roll"
-    local Blocked = State.mDead or State.mDance or (State.mBusy ~= "" and not Rolling)
-    local Desired = Direction * TargetSpeed
-    if Blocked then
-        Desired = Vector.new(0, 0, 0)
-    elseif Rolling then
-        Desired = Vector.new(math.cos(State.mFacing), math.sin(State.mFacing), 0) * 4.4
+    -- 클릭 이동은 엔진(UPathFollowingComponent → CharacterMovement)이 걷게 합니다. 여기서는 키를 누르면 취소만 합니다.
+    local PathFollowing = State.mPathFollowing
+    if PathFollowing and Direction:LengthSquared() > 0.0001 and PathFollowing:IsFollowingPath() then
+        PathFollowing:AbortPathMove()
     end
 
-    local Difference = Desired - State.mVelocity
-    local Change = Settings.Acceleration * (State.mGrounded and 1 or 0.35) * Step
-    State.mVelocity = State.mVelocity + (Difference:LengthSquared() > Change * Change and Difference:Normalized() * Change or Difference)
+    local Sprint = Input.IsDown(Key.Shift) or Input.IsDown(Key.LeftShift) or Input.IsDown(Key.RightShift)
+    local Scale = State.mSwim and Settings.SwimScale or ((State.mCrouch or State.mAim or Input.IsDown(Key.Z)) and Settings.WalkScale or (Sprint and Settings.SprintScale or 1))
+    local Rolling = State.mBusy == "Action" and State.mActionName == "Roll"
+    local Blocked = State.mDead or State.mDance or (State.mBusy ~= "" and not Rolling)
 
-    if State.mAim or (not Blocked and not Rolling and Direction:LengthSquared() > 0.0001) then
-        local Target = State.mAim and State.mYaw or math.atan2(Direction.y, Direction.x)
+    if Rolling then
+        State.mMovement:SetMaxWalkSpeed(State.mBaseSpeed * Settings.RollScale)
+        Actor:AddMovementInput(Vector.new(math.cos(State.mFacing), math.sin(State.mFacing), 0))
+    else
+        State.mMovement:SetMaxWalkSpeed(State.mBaseSpeed * Scale)
+        if not Blocked then
+            Actor:AddMovementInput(Direction)
+        end
+    end
+
+    -- 키 입력이 없으면 실제로 움직이는 방향(클릭 이동 등)을 바라봅니다(언리얼 bOrientRotationToMovement). 0.5 m/s 이하는 무시합니다.
+    local Facing = Direction
+    if Facing:LengthSquared() <= 0.0001 then
+        local Moving = State.mMovement:GetVelocity()
+        local Horizontal = Vector.new(Moving.x, Moving.y, 0)
+        if Horizontal:LengthSquared() > 0.25 then
+            Facing = Horizontal
+        end
+    end
+
+    if State.mAim or (not Blocked and not Rolling and Facing:LengthSquared() > 0.0001) then
+        local Target = State.mAim and State.mYaw or math.atan2(Facing.y, Facing.x)
         local Turn = WrapAngle(Target - State.mFacing)
         local MaxTurn = Settings.TurnSpeed * Step
         State.mFacing = WrapAngle(State.mFacing + Clamp(Turn, -MaxTurn, MaxTurn))
     end
 
-    local Previous = Actor:GetActorLocation()
-    MoveHorizontal(Vector.new(State.mVelocity.x, State.mVelocity.y, 0) * Step)
+    local Velocity = State.mMovement:GetVelocity()
+    State.mSpeed = Vector.new(Velocity.x, Velocity.y, 0):Length()
+    State.mVerticalSpeed = Velocity.z
+    State.mGrounded = not State.mMovement:IsFalling()
 
-    State.mVerticalSpeed = State.mVerticalSpeed - Settings.Gravity * Step
-    MoveVertical(State.mVerticalSpeed * Step)
-
-    local Position = Actor:GetActorLocation()
-    local Horizontal = Vector.new(Position.x - Previous.x, Position.y - Previous.y, 0)
-    State.mSpeed = Step > 0 and Horizontal:Length() / Step or 0
-
-    if Position.z < -10 then
+    if Actor:GetActorLocation().z < -10 then
         ResetPlayer()
         return
     end
@@ -326,7 +242,11 @@ function BeginPlay()
     State.mMesh = assert(Actor:GetComponentByClass("USkeletalMeshComponent"), "The third person character needs a skeletal mesh.")
     State.mCamera = assert(World.FindActor("Follow Camera"), "The follow camera is missing.")
     assert(World.SetActiveCamera(State.mCamera), "The follow camera needs a camera component.")
+    State.mMovement = assert(Actor:GetComponentByClass("UCharacterMovementComponent"), "The third person character needs a CharacterMovement component.")
+    State.mBaseSpeed = State.mMovement:GetMaxWalkSpeed()
     State.mSpawn = Actor:GetActorTransform()
+    -- 없어도 됩니다. 붙어 있으면 클릭 이동을 씁니다.
+    State.mPathFollowing = Actor:GetComponentByClass("UPathFollowingComponent")
 
     ResetPlayer()
     UpdateCamera(0)

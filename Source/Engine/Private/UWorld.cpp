@@ -29,6 +29,7 @@
 #include "Engine/AStaticMeshActor.h"
 #include "Engine/ULevel.h"
 #include "Engine/FWorldHit.h"
+#include "Engine/Landscape/ALandscape.h"
 #include "CoreUObject/TObjectRef.h"
 #include "Core/Math/FMatrix.h"
 #include "Core/Math/FRay.h"
@@ -46,6 +47,8 @@
 #include "PhysicsRuntime/FPhysicsRuntime.h"
 #include "PhysicsRuntime/FPhysicsScene.h"
 #include "PhysicsRuntime/PhysicsStats.h"
+#include "Engine/ACharacter.h"
+#include "Engine/APlayerStart.h"
 
 #include <algorithm>
 #include <cmath>
@@ -584,7 +587,9 @@ namespace Engine {
     }
 
     /**
-     * @brief 월드 프리미티브의 메시를 검사하여 광선에 가장 가까운 충돌을 찾습니다.
+     * @brief 월드 프리미티브의 메시와 지형을 검사하여 광선에 가장 가까운 충돌을 찾습니다.
+     * @details 지형 조각(ULandscapeComponent)은 CPU 메시가 없어 메시 검사에 걸리지 않으므로 ALandscape::Raycast로 따로 봅니다.
+     *          예: 메시가 8m, 지형이 5m에 있으면 지형, 지형이 12m면 메시를 돌려줍니다.
      */
     bool Engine::UWorld::Raycast(const FRay& Ray, Engine::FWorldHit& Hit, const Engine::AActor* Ignored) const {
         const Core::FScopedStatTimer StatTimer{Engine::EngineStats::Raycast};
@@ -612,6 +617,26 @@ namespace Engine {
             }
         }
 
+        // 지형: 메시를 찾았으면 그 거리까지만, 못 찾았으면 100km까지 검사합니다. 더 가까울 때만 바꿉니다.
+        constexpr float LandscapeTraceDistance{100000.0f};
+
+        for (const auto& Actor : mPersistentLevel->GetActors()) {
+            const auto* Landscape{CoreUObject::Cast<Engine::ALandscape>(Actor.get())};
+            Engine::FHitResult LandscapeHit{};
+
+            if (Landscape == nullptr || Landscape->IsPendingDestroy() || Landscape == Ignored || !Landscape->Raycast(NormalizedRay, Found ? Closest : LandscapeTraceDistance, LandscapeHit)) {
+                continue;
+            }
+
+            const float Distance{LandscapeHit.mDistance.GetBase()};
+
+            if (!Found || Distance < Closest) {
+                Closest = Distance;
+                Hit = {CoreUObject::MakeObjectRef(Actor), CoreUObject::MakeObjectRef(LandscapeHit.GetComponent()), LandscapeHit.mLocation, LandscapeHit.mDistance};
+                Found = true;
+            }
+        }
+
         return Found;
     }
 
@@ -624,6 +649,35 @@ namespace Engine {
         Raycast(FRay{Origin, Direction}, Hit, Ignored);
 
         return Hit;
+    }
+
+    /**
+     * @details 각 지형의 결과는 같은 광선·같은 MaxDistance 기준이라 mDistance를 그대로 비교합니다.
+     *          예: 지형 A에 30m, 지형 B에 12m에서 닿으면 B를 돌려줍니다.
+     */
+    bool Engine::UWorld::RaycastLandscape(const FRay& Ray, float MaxDistance, Engine::FHitResult& OutHit) const {
+        if (mPersistentLevel == nullptr) {
+            return false;
+        }
+
+        bool Found{};
+
+        for (const auto& Actor : mPersistentLevel->GetActors()) {
+            const auto* Landscape{CoreUObject::Cast<Engine::ALandscape>(Actor.get())};
+            Engine::FHitResult Hit{};
+
+            if (Landscape == nullptr || Landscape->IsPendingDestroy() || !Landscape->Raycast(Ray, MaxDistance, Hit)) {
+                continue;
+            }
+
+            // 먼저 찾은 지형보다 가까울 때만 바꿉니다.
+            if (!Found || Hit.mDistance < OutHit.mDistance) {
+                OutHit = Hit;
+                Found = true;
+            }
+        }
+
+        return Found;
     }
 
     /**
@@ -744,6 +798,9 @@ namespace Engine {
                 mPlayerCameraManager = Handle;
             }
         }
+
+        // 액터 BeginPlay 전에 옮겨야 스크립트가 BeginPlay에서 저장하는 시작 위치도 PlayerStart가 됩니다.
+        RestartPlayer();
 
         const auto Handles{GetActorRefs()};
 
@@ -896,6 +953,22 @@ namespace Engine {
         return Camera != nullptr && Camera->GetWorld() == this && ContainsObject(Camera) ? Camera : nullptr;
     }
 
+    void Engine::UWorld::SetShowMouseCursor(bool Show) {
+        mShowMouseCursor = Show;
+    }
+
+    bool Engine::UWorld::ShouldShowMouseCursor() const {
+        return mShowMouseCursor;
+    }
+
+    void Engine::UWorld::SetCursorRay(const std::optional<FRay>& Ray) {
+        mCursorRay = Ray;
+    }
+
+    bool Engine::UWorld::GetHitResultUnderCursor(float MaxDistance, Engine::FHitResult& OutHit) const {
+        return mCursorRay.has_value() && RaycastLandscape(*mCursorRay, MaxDistance, OutHit);
+    }
+
     /**
      * @brief 월드 소속을 검증하여 입력 대상 액터를 선택하거나 해제합니다.
      */
@@ -1004,6 +1077,37 @@ namespace Engine {
         }
 
         return true;
+    }
+
+    /**
+     * @brief 첫 ACharacter를 첫 APlayerStart의 위치·회전으로 옮깁니다.
+     */
+    void Engine::UWorld::RestartPlayer() {
+        if (mPersistentLevel == nullptr) {
+            return;
+        }
+
+        Engine::APlayerStart* Start{};
+        Engine::ACharacter* Character{};
+
+        for (const auto& Actor : mPersistentLevel->GetActors()) {
+            if (Actor->IsPendingDestroy()) {
+                continue;
+            }
+
+            Start = Start != nullptr ? Start : CoreUObject::Cast<Engine::APlayerStart>(Actor.get());
+            Character = Character != nullptr ? Character : CoreUObject::Cast<Engine::ACharacter>(Actor.get());
+        }
+
+        if (Start == nullptr || Character == nullptr) {
+            return;
+        }
+
+        const FTransform StartTransform{Start->GetActorTransform()};
+        FTransform Transform{Character->GetActorTransform()};
+        Transform.mLocation = StartTransform.mLocation;
+        Transform.mRotation = StartTransform.mRotation;
+        Character->SetActorTransform(Transform);
     }
 
     /**

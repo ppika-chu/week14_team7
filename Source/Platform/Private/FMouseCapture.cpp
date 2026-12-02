@@ -35,7 +35,11 @@ bool FMouseCapture::Capture(HWND Window, const RECT& Bounds) {
         mWindow = Window;
         GetCursorPos(&mRestorePosition);
         mRestoreCursor = GetCursor();
-        SetCapture(Window);
+
+        // 버튼을 누른 채 시작하면 창이 이미 캡처를 가집니다. 다시 SetCapture하면 WM_CAPTURECHANGED가 와서 눌린 버튼이 풀립니다.
+        if (GetCapture() != Window) {
+            SetCapture(Window);
+        }
 
         if (GetCapture() != Window) {
             mWindow = nullptr;

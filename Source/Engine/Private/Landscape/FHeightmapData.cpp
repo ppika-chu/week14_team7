@@ -6,6 +6,8 @@
 
 #include "Engine/Landscape/FHeightmapData.h"
 #include "Core/FilePath.h"
+#include "Core/Math/FRay.h"
+#include "Core/Math/MathUtility.h"
 #include "Asset/FGray16Image.h"
 
 #include <algorithm>
@@ -13,6 +15,7 @@
 #include <cmath>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <numbers>
 #include <utility>
 
@@ -154,6 +157,143 @@ namespace Engine {
 
         // 붙은 삼각형이 없으면(1×1 같은 잘못된 데이터) 평지로 둡니다.
         return Sum.Normalize() ? Sum : FVector{0.0f, 0.0f, 1.0f};
+    }
+
+    namespace {
+
+        /** @brief DDA에서 한 축의 진행 상태입니다. */
+        struct FGridAxisStep {
+            /** @brief 다음 칸으로 갈 때 칸 번호 변화(−1, 0, +1)입니다. 0이면 이 축으로는 움직이지 않습니다. */
+            Int32 mStep{};
+
+            /** @brief 이 축의 다음 격자선에 닿는 t입니다. */
+            float mNextTime{std::numeric_limits<float>::infinity()};
+
+            /** @brief 이 축으로 한 칸 건너는 데 드는 t입니다. */
+            float mDeltaTime{std::numeric_limits<float>::infinity()};
+        };
+
+        /**
+         * @brief 한 축의 DDA 시작 값을 구합니다.
+         * @details 예: 시작 X 10.3, 방향 X 2(t 1당 2칸)면 다음 격자선 11까지 t 0.35, 한 칸에 t 0.5입니다.
+         *          방향 성분이 0이면 이 축으로는 격자선에 닿지 않으므로 무한대로 둡니다(수직 광선).
+         * @param[in] Origin 광선 시작의 이 축 성분입니다.
+         * @param[in] Direction 광선 방향의 이 축 성분입니다.
+         * @param[in] Cell 현재 칸 번호입니다.
+         */
+        FGridAxisStep MakeAxisStep(float Origin, float Direction, Int32 Cell) {
+            FGridAxisStep Axis{};
+
+            if (Direction > 0.0f) {
+                Axis.mStep = 1;
+                Axis.mNextTime = (static_cast<float>(Cell + 1) - Origin) / Direction;
+                Axis.mDeltaTime = 1.0f / Direction;
+            } else if (Direction < 0.0f) {
+                Axis.mStep = -1;
+                Axis.mNextTime = (static_cast<float>(Cell) - Origin) / Direction;
+                Axis.mDeltaTime = -1.0f / Direction;
+            }
+
+            return Axis;
+        }
+
+    }
+
+    /**
+     * @details 칸마다 삼각형 두 개 중 t가 작은 쪽을 고릅니다. 삼각형이 그 칸의 XY 안에 있으니 닿은 t도 그 칸 구간 안이라,
+     *          가까운 칸부터 보면 처음 닿은 칸의 결과가 가장 가깝습니다.
+     */
+    std::optional<FHeightmapHit> FHeightmapData::RaycastCells(const FRay& LocalRay, float TimeEnter, float TimeExit, Int32 MinX, Int32 MinY, Int32 MaxX, Int32 MaxY) const {
+        if (mWidth < 2 || mHeight < 2 || mRaw.size() != static_cast<Index_t>(mWidth) * static_cast<Index_t>(mHeight)) {
+            return std::nullopt;
+        }
+
+        // 칸 번호는 0 ~ mWidth − 2이므로 범위 끝(포함 안 함)은 mWidth − 1까지입니다.
+        MinX = std::max(MinX, 0);
+        MinY = std::max(MinY, 0);
+        MaxX = std::min(MaxX, mWidth - 1);
+        MaxY = std::min(MaxY, mHeight - 1);
+
+        // !(a ≤ b) 꼴로 써서 NaN도 걸러 냅니다.
+        if (MinX >= MaxX || MinY >= MaxY || !LocalRay.mOrigin.IsFinite() || !LocalRay.mDirection.IsFinite() || !(TimeEnter <= TimeExit)) {
+            return std::nullopt;
+        }
+
+        // 검사를 시작하는 점이 들어 있는 칸입니다. 경계 오차로 범위를 살짝 벗어나도 범위 안 칸으로 붙입니다.
+        const FVector Start{LocalRay.mOrigin + LocalRay.mDirection * TimeEnter};
+        Int32 X{std::clamp(static_cast<Int32>(std::floor(Start.x)), MinX, MaxX - 1)};
+        Int32 Y{std::clamp(static_cast<Int32>(std::floor(Start.y)), MinY, MaxY - 1)};
+
+        FGridAxisStep AxisX{MakeAxisStep(LocalRay.mOrigin.x, LocalRay.mDirection.x, X)};
+        FGridAxisStep AxisY{MakeAxisStep(LocalRay.mOrigin.y, LocalRay.mDirection.y, Y)};
+
+        while (true) {
+            // 칸의 네 꼭짓점. 렌더 메시와 같은 GridToLocal을 써서 삼각형이 정확히 일치합니다.
+            const FVector P00{GridToLocal(X, Y)};
+            const FVector P10{GridToLocal(X + 1, Y)};
+            const FVector P01{GridToLocal(X, Y + 1)};
+            const FVector P11{GridToLocal(X + 1, Y + 1)};
+
+            // 앞면만 맞힙니다. 광선 방향과 면 노멀(위쪽)이 같은 쪽을 보면 밑면으로 들어오는 것이라 렌더에 보이지 않는 면입니다.
+            // 예: 지형 아래 카메라에서 위로 쏜 광선은 방향 Z > 0, 노멀 Z > 0이라 내적이 양수 → 건너뜁니다.
+            const FVector LowerNormal{LowerTriangleNormal(*this, X, Y)};
+            const FVector UpperNormal{UpperTriangleNormal(*this, X, Y)};
+            float LowerTime{};
+            float UpperTime{};
+            const bool LowerHit{LocalRay.mDirection.Dot(LowerNormal) < 0.0f && Core::Math::IntersectTriangle(LocalRay, P00, P10, P11, LowerTime) && LowerTime >= TimeEnter && LowerTime <= TimeExit};
+            const bool UpperHit{LocalRay.mDirection.Dot(UpperNormal) < 0.0f && Core::Math::IntersectTriangle(LocalRay, P00, P11, P01, UpperTime) && UpperTime >= TimeEnter && UpperTime <= TimeExit};
+
+            if (LowerHit || UpperHit) {
+                // 둘 다 닿으면(대각선 위를 스치는 경우) 가까운 쪽을 씁니다.
+                const bool UseLower{LowerHit && (!UpperHit || LowerTime <= UpperTime)};
+                const float Time{UseLower ? LowerTime : UpperTime};
+
+                return FHeightmapHit{
+                    Time,
+                    LocalRay.mOrigin + LocalRay.mDirection * Time,
+                    UseLower ? LowerNormal : UpperNormal,
+                    X,
+                    Y};
+            }
+
+            // 이 칸을 나가는 t. 검사 구간을 넘었으면 끝입니다. 수직 광선은 두 축 모두 무한대라 여기서 끝납니다.
+            if (std::min(AxisX.mNextTime, AxisY.mNextTime) > TimeExit) {
+                return std::nullopt;
+            }
+
+            // 먼저 닿는 격자선 쪽으로 한 칸 이동합니다.
+            if (AxisX.mNextTime < AxisY.mNextTime) {
+                X += AxisX.mStep;
+                AxisX.mNextTime += AxisX.mDeltaTime;
+            } else {
+                Y += AxisY.mStep;
+                AxisY.mNextTime += AxisY.mDeltaTime;
+            }
+
+            if (X < MinX || X >= MaxX || Y < MinY || Y >= MaxY) {
+                return std::nullopt;
+            }
+        }
+    }
+
+    Core::TArray<std::int16_t> BuildHeightFieldSamples(const FHeightmapData& Data, Int32 X0, Int32 Y0, Int32 Size) {
+        if (X0 < 0 || Y0 < 0 || Size < 2 || X0 + Size > Data.mWidth || Y0 + Size > Data.mHeight
+            || Data.mRaw.size() != static_cast<Index_t>(Data.mWidth) * static_cast<Index_t>(Data.mHeight)) {
+            return {};
+        }
+
+        Core::TArray<std::int16_t> Samples(static_cast<Index_t>(Size) * static_cast<Index_t>(Size));
+
+        for (Int32 R{}; R < Size; ++R) {
+            for (Int32 C{}; C < Size; ++C) {
+                const std::uint16_t Raw{Data.mRaw[static_cast<Index_t>(Y0 + R) * static_cast<Index_t>(Data.mWidth) + static_cast<Index_t>(X0 + C)]};
+
+                // 0 ~ 65535 → −32768 ~ 32767. MidValue가 로컬 높이 0이므로 위치 보정이 필요 없습니다.
+                Samples[static_cast<Index_t>(R) * static_cast<Index_t>(Size) + static_cast<Index_t>(C)] = static_cast<std::int16_t>(static_cast<Int32>(Raw) - 32768);
+            }
+        }
+
+        return Samples;
     }
 
     FHeightmapData MakeTestHeightmap() {

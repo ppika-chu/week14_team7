@@ -313,7 +313,7 @@ namespace Editor {
         if (Playing) {
             Editor::FEditorViewportClient* ViewportClient{mViewport->GetClient()};
 
-            const Core::FInput* PlayInput{mPlayWindow != nullptr ? &mPlayWindow->GetInput() : (mViewport->IsPlayInputCaptured() ? mInput : nullptr)};
+            const Core::FInput* PlayInput{mPlayWindow != nullptr ? &mPlayWindow->GetInput() : (mViewport->IsPlayInputFocused() ? mInput : nullptr)};
 
             if (PlayInput != nullptr && PlayInput->WasPressed(Core::EKey::P)) {
                 Engine::FEngineShowFlags Flags{ViewportClient->GetShowFlags()};
@@ -377,12 +377,25 @@ namespace Editor {
             }
         }
 
-        const bool Captured{Playing && (mPlayWindow != nullptr ? mPlayWindow->IsInputCaptured() : mViewport->IsPlayInputCaptured())};
+        const bool ShowCursor{Playing && mGameClient.ShouldShowMouseCursor()};
 
-        mInput->SetGameInputEnabled(Playing && (mPlayWindow != nullptr || AllowInput) && Captured);
+        if (mPlayWindow == nullptr) {
+            mViewport->SetPlayShowCursor(ShowCursor);
+        }
+
+        const bool Focused{Playing && (mPlayWindow != nullptr ? mPlayWindow->UpdateInputFocus(ShowCursor) : mViewport->IsPlayInputFocused())};
+        const bool GameInput{Playing && (mPlayWindow != nullptr || AllowInput) && Focused};
+
+        mInput->SetGameInputEnabled(GameInput);
 
         if (Playing) {
-            mGameClient.ProcessInput(*mInput, DeltaTime);
+            std::optional<Engine::FGameViewportCursor> Cursor{};
+
+            if (GameInput) {
+                Cursor = mPlayWindow != nullptr ? mPlayWindow->GetCursor() : mViewport->GetPlayCursor();
+            }
+
+            mGameClient.ProcessInput(*mInput, DeltaTime, Cursor);
         }
     }
 

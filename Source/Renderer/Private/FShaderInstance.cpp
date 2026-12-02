@@ -7,8 +7,10 @@
 #include "FShaderInstance.h"
 
 #include "FObjectConstants.h"
+#include "Engine/Landscape/FLandscapeRenderData.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <utility>
 
 namespace Renderer {
@@ -99,11 +101,13 @@ namespace Renderer {
             return Macro.mName == "MACAW_LANDSCAPE";
         })};
 
-        // 지형 정점은 위치(0)·노멀(12)·UV(24)가 슬롯 0 한 버퍼에 섞여 있습니다(Engine::FLandscapeVertex, 32바이트).
-        // 정적 메시처럼 속성마다 슬롯을 나누지 않고, 인스턴스 데이터도 없습니다.
+        // 슬롯 0에 올린 CPU 정점과 동일하게 SIMD 벡터 사이의 패딩을 포함합니다.
         if (Landscape) {
+            using Vertex = Engine::FLandscapeVertex;
+            Elements.front().AlignedByteOffset = static_cast<UINT>(offsetof(Vertex, mPosition));
             if (!DepthOnly) {
-                Elements.insert(Elements.end(), {{"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0}, {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0}});
+                Elements.push_back({"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, static_cast<UINT>(offsetof(Vertex, mNormal)), D3D11_INPUT_PER_VERTEX_DATA, 0});
+                Elements.push_back({"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, static_cast<UINT>(offsetof(Vertex, mSplatUV)), D3D11_INPUT_PER_VERTEX_DATA, 0});
             }
         } else {
 

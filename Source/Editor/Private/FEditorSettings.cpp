@@ -63,7 +63,7 @@ namespace {
         {"Grid", &Engine::FEngineShowFlags::mGrid},
         {"Axes", &Engine::FEngineShowFlags::mAxes},
         {"LandscapeWireframe", &Engine::FEngineShowFlags::mLandscapeWireframe},
-        {"LODColoration", &Engine::FEngineShowFlags::mLODColoration},
+        {"LODColoration", &Engine::FEngineShowFlags::mLandscapeLODColoration},
         {"Navigation", &Engine::FEngineShowFlags::mNavigation}
     },
 };

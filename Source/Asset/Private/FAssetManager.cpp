@@ -2524,7 +2524,7 @@ namespace Asset {
         Retire(mPhysicsAssets);
         Retire(mAnimSequences);
         Retire(mTextures);
-        Retire(mNormalMaps);
+        Retire(mLinearTextures);
         Retire(mMaterials);
         Retire(mShaders);
         Retire(mSequences);
@@ -3288,6 +3288,10 @@ namespace Asset {
      * @brief 노멀 맵을 선형 색상으로 로드하고 전용 캐시에 보관합니다.
      */
     Asset::UTexture2D* Asset::FAssetManager::LoadNormalMap(const std::filesystem::path& Path, Core::FString& Error) {
+        return LoadLinearTexture(Path, Error);
+    }
+
+    Asset::UTexture2D* Asset::FAssetManager::LoadLinearTexture(const std::filesystem::path& Path, Core::FString& Error) {
         Core::FString Key{};
         ResolveAssetLoadPath(Path, Key, Error);
 
@@ -3295,9 +3299,9 @@ namespace Asset {
             return nullptr;
         }
 
-        const auto Existing{mNormalMaps.find(Key)};
+        const auto Existing{mLinearTextures.find(Key)};
 
-        if (Existing != mNormalMaps.end()) {
+        if (Existing != mLinearTextures.end()) {
             return Existing->second.get();
         }
 
@@ -3311,14 +3315,14 @@ namespace Asset {
         auto Texture{CoreUObject::NewObject<Asset::UTexture2D>()};
 
         if (!Data.ApplyTo(*Texture, Error) || !Texture->SetSRGB(false)) {
-            Error = "Cannot create a linear normal map: " + Error;
+            Error = "Cannot create a linear texture: " + Error;
 
             return nullptr;
         }
 
         Asset::UTexture2D* Result{Texture.get()};
 
-        mNormalMaps.emplace(Key, std::move(Texture));
+        mLinearTextures.emplace(Key, std::move(Texture));
 
         return Result;
     }

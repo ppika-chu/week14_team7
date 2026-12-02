@@ -14,7 +14,29 @@
 #include <filesystem>
 #include <optional>
 
+struct FRay;
+
 namespace Engine {
+
+    /**
+     * @brief 하이트맵 레이캐스트가 처음 닿은 삼각형의 정보입니다. 모두 지형 로컬 기준입니다.
+     */
+    struct FHeightmapHit {
+        /** @brief 닿은 광선 위치 t입니다. 위치 = Ray.mOrigin + Ray.mDirection * t */
+        float mTime{};
+
+        /** @brief 닿은 지형 로컬 위치입니다. */
+        FVector mLocation{};
+
+        /** @brief 닿은 삼각형의 지형 로컬 면 노멀(길이 1, 위쪽)입니다. */
+        FVector mNormal{};
+
+        /** @brief 닿은 칸의 X 번호입니다. 칸 (X, Y)는 격자점 X ~ X + 1, Y ~ Y + 1 사이입니다. */
+        Int32 mCellX{};
+
+        /** @brief 닿은 칸의 Y 번호입니다. */
+        Int32 mCellY{};
+    };
 
     /**
      * @brief CPU에 한 벌만 두는 16bit 하이트맵입니다. 모든 시스템이 이 데이터에서 높이를 읽습니다.
@@ -80,6 +102,23 @@ namespace Engine {
          */
         FVector GetGridNormal(Int32 X, Int32 Y) const;
 
+        /**
+         * @brief 지형 로컬 광선이 칸 범위 안에서 처음 닿는 삼각형을 찾습니다(언리얼 Chaos FHeightField::Raycast와 같은 칸 순회).
+         * @details 광선이 지나는 칸만 가까운 순서로 방문하고(DDA, Amanatides–Woo), 칸마다 GetHeightAtLocation과 같은 대각선
+         *          (0,0)→(1,1)으로 나눈 삼각형 두 개를 검사합니다. 가까운 칸부터 보므로 처음 닿은 칸에서 멈춥니다.
+         *          렌더러가 뒷면을 그리지 않으므로 삼각형 밑면으로 들어오는 광선(지형 아래에서 위로)은 무시합니다.
+         *          방향은 정규화하지 않아도 되며, t는 방향 길이 단위입니다. 예: 방향 = 끝점 − 시작점이면 t는 0~1입니다.
+         * @param[in] LocalRay 지형 로컬 광선입니다.
+         * @param[in] TimeEnter 검사를 시작할 t입니다. 보통 FBox::Intersects의 Entry입니다.
+         * @param[in] TimeExit 검사를 끝낼 t입니다. 보통 FBox::Intersects의 Exit입니다.
+         * @param[in] MinX 검사할 첫 칸 X입니다.
+         * @param[in] MinY 검사할 첫 칸 Y입니다.
+         * @param[in] MaxX 검사할 마지막 칸 X + 1입니다. 칸 수(mWidth − 1)를 넘으면 잘라 씁니다.
+         * @param[in] MaxY 검사할 마지막 칸 Y + 1입니다. 칸 수(mHeight − 1)를 넘으면 잘라 씁니다.
+         * @return 처음 닿은 삼각형 정보입니다. 닿지 않거나 데이터·광선이 잘못됐으면 nullopt입니다.
+         */
+        std::optional<FHeightmapHit> RaycastCells(const FRay& LocalRay, float TimeEnter, float TimeExit, Int32 MinX, Int32 MinY, Int32 MaxX, Int32 MaxY) const;
+
     public:
         /**
          * @brief X 방향 샘플 수입니다. 64n + 1이어야 합니다.
@@ -96,6 +135,19 @@ namespace Engine {
          */
         Core::TArray<std::uint16_t> mRaw;
     };
+
+    /**
+     * @brief 격자 범위 Size × Size 샘플을 PhysX 하이트필드 샘플(부호 있는 16bit)로 바꿉니다.
+     * @details 샘플 = Raw − 32768이라 로컬 높이 = 샘플 × LocalZScale입니다. 예: Raw 33280 → 512 → 4.
+     *          행 r = 격자 Y, 열 c = 격자 X이므로 결과[r × Size + c] = Raw[(Y0 + r) × W + (X0 + c)]입니다.
+     *          이웃 컴포넌트와 경계 샘플을 함께 가져야 그 사이에 삼각형이 생기므로, 컴포넌트 하나는 65 × 65를 담습니다.
+     * @param[in] Data 지형 전체 하이트맵입니다.
+     * @param[in] X0 시작 격자 X입니다.
+     * @param[in] Y0 시작 격자 Y입니다.
+     * @param[in] Size 한 변의 샘플 수입니다. 예: 컴포넌트는 65입니다.
+     * @return 길이 Size × Size인 샘플이며, 범위가 하이트맵을 벗어나면 비어 있습니다.
+     */
+    Core::TArray<std::int16_t> BuildHeightFieldSamples(const FHeightmapData& Data, Int32 X0, Int32 Y0, Int32 Size);
 
     /**
      * @brief PNG 로더 없이 지형·내비·이동을 확인할 수 있는 129×129 사인파 테스트 하이트맵을 만듭니다.
