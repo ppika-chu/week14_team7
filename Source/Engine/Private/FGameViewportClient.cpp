@@ -268,15 +268,15 @@ namespace Engine {
         Engine::FHitResult Hit{};
         mCursorPath.reset();
 
-        if (!HasRay || !World->RaycastLandscape(Ray, CursorTraceDistance, Hit)) {
+        if (!World->GetHitResultUnderCursor(CursorTraceDistance, Hit)) {
             mCursorHit.reset();
-            MACAW_LOG(LogGameViewport, Log, "Cursor ({:.0f}, {:.0f}) hit no landscape", Cursor->mPosition.x, Cursor->mPosition.y);
+            MACAW_LOG(LogGameViewport, Log, "Cursor ({:.0f}, {:.0f}) hit nothing", Cursor->mPosition.x, Cursor->mPosition.y);
 
             return;
         }
 
         mCursorHit = Hit;
-        MACAW_LOG(LogGameViewport, Log, "Cursor ({:.0f}, {:.0f}) -> landscape ({:.2f}, {:.2f}, {:.2f}) normal ({:.3f}, {:.3f}, {:.3f})",
+        MACAW_LOG(LogGameViewport, Log, "Cursor ({:.0f}, {:.0f}) -> hit ({:.2f}, {:.2f}, {:.2f}) normal ({:.3f}, {:.3f}, {:.3f})",
                   Cursor->mPosition.x, Cursor->mPosition.y,
                   Hit.mLocation.x, Hit.mLocation.y, Hit.mLocation.z, Hit.mNormal.x, Hit.mNormal.y, Hit.mNormal.z);
 

@@ -237,11 +237,11 @@ namespace Engine {
         void SetCursorRay(const std::optional<FRay>& Ray);
 
         /**
-         * @brief 커서 아래 광선이 처음 닿는 지형 지점을 찾습니다(언리얼 APlayerController::GetHitResultUnderCursor).
-         * @details 언리얼과 달리 지형만 검사합니다(RaycastLandscape). 예: 커서가 언덕을 가리키면 그 표면 위치와 노멀입니다.
+         * @brief 커서 아래 광선이 처음 닿는 지형이나 메시 지점을 찾습니다(언리얼 APlayerController::GetHitResultUnderCursor).
+         * @details 입력 대상(플레이어) 액터는 건너뜁니다. 메시에 닿으면 노멀은 위쪽(0, 0, 1)입니다.
          * @param[in] MaxDistance 검사할 최대 거리(m)입니다.
-         * @param[out] OutHit 닿으면 위치·노멀·거리를 채웁니다.
-         * @return 커서가 보이고 지형에 닿으면 true입니다.
+         * @param[out] OutHit 닿으면 위치·노멀·거리·액터를 채웁니다.
+         * @return 커서가 보이고 지형이나 메시에 닿으면 true입니다.
          */
         bool GetHitResultUnderCursor(float MaxDistance, Engine::FHitResult& OutHit) const;
 

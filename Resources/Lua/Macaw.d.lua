@@ -411,7 +411,7 @@ function World.FindActor(Name) end
 ---@return MacawRaycastHit
 function World.Raycast(Origin, Direction, Ignored) end
 
----Hit on the landscape under the visible mouse cursor (Unreal GetHitResultUnderCursor). Nil when the cursor is hidden or misses.
+---Hit on the landscape or a mesh under the visible mouse cursor (Unreal GetHitResultUnderCursor). Skips the input target actor; mesh hits use an up normal. Nil when the cursor is hidden or misses.
 ---@param MaxDistance? number Defaults to 10000 m.
 ---@return MacawHitResult?
 function World.GetHitResultUnderCursor(MaxDistance) end

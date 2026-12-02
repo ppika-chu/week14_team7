@@ -965,8 +965,48 @@ namespace Engine {
         mCursorRay = Ray;
     }
 
+    /**
+     * @details 지형은 RaycastLandscape, 메시는 Raycast로 보고 더 가까운 쪽을 고릅니다. 입력 대상(플레이어)은 건너뜁니다.
+     *          예: 지형 위 바위를 가리키면 바위 윗면, 바위 옆 땅을 가리키면 지형입니다.
+     */
     bool Engine::UWorld::GetHitResultUnderCursor(float MaxDistance, Engine::FHitResult& OutHit) const {
-        return mCursorRay.has_value() && RaycastLandscape(*mCursorRay, MaxDistance, OutHit);
+        if (!mCursorRay.has_value()) {
+            return false;
+        }
+
+        Engine::FHitResult LandscapeHit{};
+        const bool HasLandscape{RaycastLandscape(*mCursorRay, MaxDistance, LandscapeHit)};
+
+        // Raycast는 지형도 보므로, 지형이 아닌 메시가 지형보다 가까울 때만 메시 결과를 씁니다.
+        Engine::FWorldHit MeshHit{};
+        const bool HasMesh{Raycast(*mCursorRay, MeshHit, GetInputTarget()) && CoreUObject::Cast<Engine::ALandscape>(MeshHit.mActor.Get()) == nullptr
+                           && MeshHit.mDistance.GetBase() <= MaxDistance && (!HasLandscape || MeshHit.mDistance < LandscapeHit.mDistance)};
+
+        if (!HasMesh) {
+            if (HasLandscape) {
+                OutHit = LandscapeHit;
+            }
+
+            return HasLandscape;
+        }
+
+        // 메시 검사는 노멀을 주지 않아 위쪽을 넣습니다.
+        FRay Ray{*mCursorRay};
+        Ray.mDirection.Normalize();
+
+        OutHit = Engine::FHitResult{};
+        OutHit.Init(Ray.mOrigin, Ray.mOrigin + Ray.mDirection * MaxDistance);
+        OutHit.mBlockingHit = true;
+        OutHit.mTime = MaxDistance > 0.0f ? MeshHit.mDistance.GetBase() / MaxDistance : 0.0f;
+        OutHit.mDistance = MeshHit.mDistance;
+        OutHit.mLocation = MeshHit.mPosition;
+        OutHit.mImpactPoint = MeshHit.mPosition;
+        OutHit.mNormal = FVector{0.0f, 0.0f, 1.0f};
+        OutHit.mImpactNormal = OutHit.mNormal;
+        OutHit.SetActor(MeshHit.mActor.Get());
+        OutHit.SetComponent(MeshHit.mComponent.Get());
+
+        return true;
     }
 
     /**
