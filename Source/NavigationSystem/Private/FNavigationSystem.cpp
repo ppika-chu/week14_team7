@@ -36,29 +36,19 @@ namespace {
         return Fallback;
     }
 
-	FVector PointOnPath(const Core::TArray <FVector>& Points, float Ratio) {
-		if (Points.empty()) return {};
-		
-		float TotalLength = 0.0f;
-		for (int i = 0; i < Points.size()-1; ++i) {
-			TotalLength += Points[i].Distance(Points[i + 1]);
-		}
-	
-		float d = TotalLength * Ratio;	// d: 목표 거리 
+    FVector PointAhead(FVector Start, const Core::TArray<FVector>& Points, Index_t Next, float Distance) {
+        for (; Next < Points.size(); ++Next) {
+            const FVector Delta = Points[Next] - Start;
+            const float Length = Delta.Length();
 
-		for (int i = 0; i < Points.size() - 1; ++i) {
-			float IntervalDist = Points[i].Distance(Points[i + 1]);
-			if (d < IntervalDist) {
-				// 해당 구간에 속한다면 보간해 출력 
-				if (IntervalDist < 0.0001f) continue;
+            if (Length > 0.0001f && Distance <= Length) return Start + Delta * (Distance / Length);
 
-				float t = d / IntervalDist;
-				return Points[i] + (Points[i + 1] - Points[i]) * t;
-			}
-			else d -= IntervalDist;
-		}
-		return Points.back();
-	}
+            Distance -= Length;
+            Start = Points[Next];
+        }
+
+        return Start;
+    }
 
 	FVector GetTileArray(const dtMeshTile* Tile, const dtPoly& Poly, const dtPolyDetail& Detail, unsigned char Index) {
 		// 어느 배열에서 꺼낼지 고르기 
@@ -111,7 +101,7 @@ void NavigationSystem::FNavigationSystem::CleanUp()
 	mNavQuery = nullptr;
 
 	mScoutPath.reset();
-	mScoutActive = false;
+	mActiveScoutFlyCount = 0;
 
 	for (Engine::AParticleSystemActor* Fly : mScoutFlies) {
 		if (Fly != nullptr) {
@@ -270,101 +260,105 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 }
 
 void NavigationSystem::FNavigationSystem::UpdateNavigationGuidance(Engine::UWorld& World) {
-	if (!mNavMesh) return;
+    if (!mScoutGoal || mRunMode == Engine::ENavigationSystemRunMode::EditorMode) return;
 
-	if (!mScoutGoal.has_value()) return;
+    const auto* Player = World.GetInputTarget();
+    if (!Player) return;
 
-	const FVector B{*mScoutGoal};
+    const Engine::UPathFollowingComponent* Follow = nullptr;
+    for (const auto& Component : Player->GetComponents()) {
+        Follow = CoreUObject::Cast<Engine::UPathFollowingComponent>(Component.get());
+        if (Follow) break;
+    }
 
-	const Engine::AActor* Player{ World.GetInputTarget() };
-	if (Player == nullptr) return;
-	const FVector A{ Player->GetActorLocation() };
+    if (!Follow || !Follow->GetPath() || !Follow->GetPath()->IsValid()) return;
 
-	const FVector Flat{ A.x - B.x, A.y - B.y, 0.0f };
-	if (Flat.Length() < 0.5f) {
-		mScoutPath.reset();
+    mScoutPath = Follow->GetPath();
+    const auto& Points = mScoutPath->mPathPoints;
+    const Index_t Next = Follow->GetNextPathIndex();
+    if (Next >= Points.size()) return;
 
-		if(mScoutActive)
-		{
-			for (Engine::AParticleSystemActor* Fly : mScoutFlies) {
-				if (Fly != nullptr && Fly->GetParticleSystemComponent() != nullptr) {
-					Fly->GetParticleSystemComponent()->DeactivateSystem();
-				}
-			}
+    const auto Agent = Engine::UPathFollowingComponent::MakeAgentProperties(*Player);
+    FVector Feet = Player->GetActorLocation();
+    Feet.z -= Agent.mAgentHeight * 0.5f;
 
-			mScoutActive = false;
-		}
+    constexpr float Spacing = 0.8f;
+    constexpr Index_t MaxFlyCount = 40;
+    constexpr float MaxPreviewLength = Spacing * MaxFlyCount;
 
-		return;
-	}
+    float VisibleLength = Feet.Distance(Points[Next]);
+    for (Index_t I = Next + 1; I < Points.size() && VisibleLength < MaxPreviewLength; ++I) {
+        VisibleLength += Points[I - 1].Distance(Points[I]);
+    }
 
-	const bool StartMoved = (mScoutPath != nullptr && !mScoutPath->mPathPoints.empty() && mScoutPath->mPathPoints.front().Distance(A) > 0.5f);
-	const bool IsNeedPath = (mScoutPath == nullptr || !mScoutPath->IsValid() || StartMoved);
-	if (IsNeedPath) {
-		const Engine::FPathFindingResult Result = FindPathSync(Engine::FNavAgentProperties{}, { A, B });
+    VisibleLength = std::min(MaxPreviewLength, VisibleLength);
+    const Index_t FlyCount = std::max<Index_t>(1, static_cast<Index_t>(std::ceil(VisibleLength / Spacing)));
 
-		if (Result.IsSuccessful()) {
-			mScoutPath = Result.mPath;
-		}
-	}
+    while (mScoutFlies.size() < FlyCount) {
+        auto* Fly = CoreUObject::Cast<Engine::AParticleSystemActor>(
+            World.SpawnActor(Engine::AParticleSystemActor::StaticClass()));
+        if (!Fly) break;
 
-	if (mScoutPath != nullptr && mScoutPath->IsValid()) {
-		const Core::TArray<FVector>& Points{ mScoutPath->mPathPoints };
+        mScoutFlies.push_back(Fly);
+        auto* Effect = Fly->GetParticleSystemComponent();
+        Effect->SetTemplatePath("Week12Particles/Particles/ScoutFly.masset");
+        if (!Effect->GetTemplate())
+            Effect->SetTemplatePath("Week12Particles/Particles/DefaultTest_SplashLOD.masset");
+    }
 
+    const Index_t Count = std::min(FlyCount, mScoutFlies.size());
+    DeactivateScoutFliesFrom(Count);
 
-		// 안내벌레 
-		constexpr Index_t ScoutFlyCount = 15;
-		if (mRunMode != Engine::ENavigationSystemRunMode::EditorMode && mScoutFlies.empty()) {
-			for (Index_t i = 0; i < ScoutFlyCount; ++i) {
-				mScoutFlies.push_back(CoreUObject::Cast<Engine::AParticleSystemActor>(World.SpawnActor(Engine::AParticleSystemActor::StaticClass())));
-				if (mScoutFlies[i] != nullptr) {
-					Engine::UParticleSystemComponent* Particles = mScoutFlies[i]->GetParticleSystemComponent();
+    const double Time = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const float Phase = static_cast<float>(std::fmod(Time * 0.8, 1.0));
 
-					if (Particles != nullptr) {
-						Particles->SetTemplatePath("Week12Particles/Particles/DefaultTest_SplashLOD.masset");
-						Particles->ActivateSystem(true);
-					}
-				}
-			}
-			mScoutActive = true;
-		}
+    for (Index_t I = 0; I < Count; ++I) {
+        auto* Fly = mScoutFlies[I];
+        const float Start = std::min(VisibleLength, I == 0 ? Agent.mAgentRadius * 2.0f : I * Spacing);
+        const float End = std::min(VisibleLength, (I + 1) * Spacing);
+        const float Ahead = Start + (End - Start) * Phase;
+        FVector Point = PointAhead(Feet, Points, Next, Ahead);
 
-		// 경로 안내 
-		if (mRunMode != Engine::ENavigationSystemRunMode::EditorMode && !mScoutFlies.empty()) {
-			if (!mScoutActive) {
-				for (Engine::AParticleSystemActor* Fly : mScoutFlies) {
-					if (Fly != nullptr && Fly->GetParticleSystemComponent() != nullptr) {
-						Fly->GetParticleSystemComponent()->ActivateSystem(true);
-					}
-				}
+        // 경로의 꺾이는 지점 사이에서도 안내벌레가 경사면을 따라가도록 내비메시 표면 높이를 구합니다.
+        const FVector Sample = Engine::ToYUp(Point);
+        const float Extent[]{0.12f, Agent.mAgentHeight * 0.5f, 0.12f};
+        dtQueryFilter Filter{};
+        dtPolyRef Poly{};
+        float Surface[3]{};
 
-				mScoutActive = true;
-			}
-			
-			const auto Now = std::chrono::steady_clock::now().time_since_epoch();
-			const float Seconds = std::chrono::duration<float>(Now).count();
-			const float Progress = std::fmod(Seconds * 0.15f, 1.0f);
-			for (Index_t i = 0; i < mScoutFlies.size(); ++i) {
-				if (mScoutFlies[i] == nullptr) continue;
+        if (mNavQuery &&
+            dtStatusSucceed(mNavQuery->findNearestPoly(&Sample.x, Extent, &Filter, &Poly, Surface)) &&
+            Poly) {
+            Point.z = Surface[1];
+        }
 
-				if (Engine::UParticleSystemComponent * Particles{ mScoutFlies[i]->GetParticleSystemComponent() }) {
-					if (!mScoutActive) {
-						Particles->ActivateSystem(true);
-					}
-				}
+        Point.z += Agent.mAgentHeight * (0.36f + 0.035f * std::sin((Phase + I) * 3.14159f * 2.0f + I));
+        Fly->SetActorLocation(Point);
 
-				const float Offset{ static_cast<float>(i) / static_cast<float>(mScoutFlies.size()) };
-				const float Ratio{ std::fmod(Progress + Offset, 1.0f) };
+        if (I >= mActiveScoutFlyCount)
+            Fly->GetParticleSystemComponent()->ActivateSystem(true);
+    }
 
-				if (mScoutFlies[i] == nullptr) continue;
-				mScoutFlies[i]->SetActorLocation(PointOnPath(Points, Ratio) + FVector{ 0.0f, 0.0f, 1.0f });
-			}
-		}
-	}
+    mActiveScoutFlyCount = Count;
+}
+
+void NavigationSystem::FNavigationSystem::DeactivateScoutFliesFrom(Index_t First)
+{
+    while (mActiveScoutFlyCount > First) {
+        mScoutFlies[--mActiveScoutFlyCount]->GetParticleSystemComponent()->DeactivateSystem();
+    }
 }
 
 void NavigationSystem::FNavigationSystem::SetGuidanceGoal(const std::optional<FVector>& Goal)
 {
+    if (!Goal && mScoutGoal) {
+        // 남은 경로가 짧아져 이미 방출을 멈춘 에미터에도 파티클이 남아 있을 수 있습니다.
+        for (auto* Fly : mScoutFlies) {
+            Fly->GetParticleSystemComponent()->ResetParticles();
+        }
+        mActiveScoutFlyCount = 0;
+    }
+
 	mScoutGoal = Goal;
 	mScoutPath.reset();
 }

@@ -40,6 +40,7 @@ namespace NavigationSystem {
     private:
         bool BuildNavMesh(const Engine::FNavAgentProperties& Agent);
         void InvalidatePaths();
+        void DeactivateScoutFliesFrom(Index_t First);
 
     private:
         Engine::UWorld* mWorld{};
@@ -66,7 +67,7 @@ namespace NavigationSystem {
         Engine::FNavPathSharedPtr mScoutPath{};
 
         std::optional<FVector> mScoutGoal{};
-        bool mScoutActive = false;
+        Index_t mActiveScoutFlyCount{};
 
     };
 }
