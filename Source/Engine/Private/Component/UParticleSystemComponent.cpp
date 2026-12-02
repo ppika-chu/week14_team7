@@ -274,7 +274,7 @@ namespace Engine {
     }
 
     bool Engine::UParticleSystemComponent::ShouldCreateRenderState() const {
-        return mTemplate != nullptr;
+        return mTemplate != nullptr && mRenderData != nullptr;
     }
 
     Engine::FPrimitiveSceneProxy Engine::UParticleSystemComponent::CreateSceneProxy() const {
