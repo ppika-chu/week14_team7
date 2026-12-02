@@ -14,6 +14,7 @@
 #include "CoreUObject/Reflection/Cast.h"
 
 #include <cmath>
+#include "Engine/Component/UCharacterMovementComponent.h"
 
 namespace Engine {
 
@@ -101,7 +102,9 @@ namespace Engine {
                 Agent.mAgentRadius = Capsule->GetScaledCapsuleRadius().GetBase();
                 Agent.mAgentHeight = Capsule->GetScaledCapsuleHalfHeight().GetBase() * 2.0f;
 
-                break;
+                if (const auto* Movement{ CoreUObject::Cast<Engine::UCharacterMovementComponent>(Component.get()) }) {
+                    Agent.mAgentStepHeight = Movement->GetMaxStepHeight();
+                }
             }
         }
 

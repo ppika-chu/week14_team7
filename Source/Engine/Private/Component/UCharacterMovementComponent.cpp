@@ -484,6 +484,10 @@ namespace Engine {
         return Hit.mImpactNormal.z >= KindaSmallNumber && Hit.mImpactNormal.z >= mWalkableFloorZ;
     }
 
+    float Engine::UCharacterMovementComponent::GetMaxStepHeight() const {
+        return mMaxStepHeight;
+    }
+
     FVector UCharacterMovementComponent::GetGravity() const {
         const Engine::AActor* Owner{GetOwner()};
         const Engine::UWorld* World{Owner != nullptr ? Owner->GetWorld() : nullptr};

@@ -15,8 +15,8 @@ namespace NavigationSystem {
     struct FNavMeshBuildSettings {
         float mCellSize = 0.2f;
         float mCellHeight = 0.1f;
-        float mWalkableSlopeAngle = 45.0f;
-        float mDefaultStepHeight = 0.4f;
+        float mWalkableSlopeAngle = 44.765f;
+        float mDefaultStepHeight = 0.45f;
     };
 
     bool BuildRcConfig(const FNavMeshBuildSettings& Settings,
