@@ -299,6 +299,7 @@ function BeginPlay()
     State.pathFollowing = Actor:GetComponentByClass("UPathFollowingComponent")
     Reset()
     UpdateCamera(0)
+    Audio.PlayMusic("Audio/PelicanValley/TheValleyComesAlive.mp3", 0.35, true)
 end
 
 function Tick(deltaTime)
