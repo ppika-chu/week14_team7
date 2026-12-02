@@ -52,6 +52,8 @@ namespace Engine {
 
         auto Context{std::make_unique<Engine::FWorldContext>(Type)};
         Context->GetWorld()->SetAssets(Assets);
+        // 장면 옆에 둔 데이터(구워 둔 내비메시)를 나중에 찾을 수 있도록 읽어 온 경로를 남깁니다.
+        Context->SetScenePath(Path);
         Serialize(Archive, Context.get());
 
         Error = Archive.GetError();

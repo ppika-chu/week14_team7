@@ -84,4 +84,18 @@ namespace Engine {
         return mEditorCamera;
     }
 
+    /**
+     * @brief 이 월드를 읽어 온 장면 파일의 경로를 반환합니다.
+     */
+    const std::filesystem::path& Engine::FWorldContext::GetScenePath() const {
+        return mScenePath;
+    }
+
+    /**
+     * @brief 이 월드를 읽어 온 장면 파일의 경로를 기록합니다.
+     */
+    void Engine::FWorldContext::SetScenePath(const std::filesystem::path& Path) {
+        mScenePath = Path;
+    }
+
 }

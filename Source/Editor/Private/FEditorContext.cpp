@@ -1080,8 +1080,6 @@ namespace Editor {
         ClearSceneHistory();
         mSavedSceneRevision = mSceneRevision;
 
-        ApplyNavMeshAsset();
-
         if (mCameraRestorer) {
             mCameraRestorer(mEngine->GetWorldContext(mWorld)->GetEditorCamera());
         }
@@ -1291,11 +1289,7 @@ namespace Editor {
      * @brief 현재 장면에 딸린 내비메시 에셋의 경로를 반환합니다.
      */
     std::filesystem::path Editor::FEditorContext::GetNavMeshAssetPath() const {
-        if (mScenePath.empty()) {
-            return {};
-        }
-
-        return mScenePath.parent_path() / (mScenePath.stem().wstring() + L"_NavMesh.masset");
+        return Engine::MakeNavMeshAssetPath(mScenePath);
     }
 
     /**
