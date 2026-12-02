@@ -30,6 +30,7 @@ namespace NavigationSystem {
 
         void DrawDebugNavigation(Engine::UWorld& World) override;
         void UpdateNavigationGuidance(Engine::UWorld& World) override;
+        void SetGuidanceGoal(const std::optional<FVector>& Goal) override;
 
         void BuildNavigation() override;
     private:
@@ -53,7 +54,8 @@ namespace NavigationSystem {
 
         Core::TArray <Engine::AParticleSystemActor*> mScoutFlies{};     // 안내벌레
         Engine::FNavPathSharedPtr mScoutPath{};
-        FVector mScoutGoal{};
+
+        std::optional<FVector> mScoutGoal{};
 
     };
 }

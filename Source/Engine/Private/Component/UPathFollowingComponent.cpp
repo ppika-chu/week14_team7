@@ -56,10 +56,17 @@ namespace Engine {
 
         if (Owner == nullptr || Navigation == nullptr || !Goal.IsFinite()) {
             MACAW_LOG(LogPathFollowing, Warning, "Cannot find a path: {}", Navigation == nullptr ? "no navigation system" : "no owner or invalid goal");
+
+            if (Navigation != nullptr) {
+                Navigation->SetGuidanceGoal(std::nullopt);
+            }
+
             AbortMove();
 
             return false;
         }
+
+        Navigation->SetGuidanceGoal(Goal);
 
         const FVector Start{Owner->GetActorLocation()};
         const Engine::FNavAgentProperties Agent{MakeAgentProperties(*Owner)};

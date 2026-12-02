@@ -14,6 +14,8 @@
 #include "Engine/AI/Navigation/FNavAgentProperties.h"
 #include "Engine/AI/Navigation/NavigationTypes.h"
 
+#include <optional>
+
 namespace Engine {
 
     class UWorld;
@@ -60,6 +62,14 @@ namespace Engine {
 
         virtual void UpdateNavigationGuidance(Engine::UWorld& World) {
             (void)World;
+        }
+
+        /**
+         * @brief 경로 안내 목적지 설정
+         * @param[in] Goal: 목적지, nullopt이면 안내 끔
+         */
+        virtual void SetGuidanceGoal(const std::optional<FVector>& Goal) {
+            (void)Goal;
         }
 
         virtual void BuildNavigation() {}

@@ -4,9 +4,6 @@
 #include "Core/Literals/UnitLiterals.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UWorld.h"
-#include "Engine/ULevel.h"
-#include "Engine/APawn.h"
-#include "Engine/ASkeletalMeshActor.h"
 #include "Engine/AParticleSystemActor.h"
 #include "Engine/Component/UParticleSystemComponent.h"
 
@@ -237,28 +234,22 @@ void NavigationSystem::FNavigationSystem::UpdateNavigationGuidance(Engine::UWorl
 	}
 
 	if (!mNavMesh) return;
-	
-	FVector A{};
 
-	for (const auto& Actor : World.GetPersistentLevel()->GetActors()) {
-		if (CoreUObject::Cast<Engine::ASkeletalMeshActor>(Actor.get()) != nullptr) {
-			A = Actor->GetActorLocation();
-			break;
-		}
-	}
+	if (!mScoutGoal.has_value()) return;
 
-	FVector B{ -0.5, 5.0f, 0.75 };
+	const FVector B{*mScoutGoal};
 
-	// 경로 리셋 여부 결정하기
-	const bool GoalMoved = (mScoutGoal.Distance(B) > 0.1f);
+	const Engine::AActor* Player{ World.GetInputTarget() };
+	if (Player == nullptr) return;
+	const FVector A{ Player->GetActorLocation() };
+
 	const bool StartMoved = (mScoutPath != nullptr && !mScoutPath->mPathPoints.empty() && mScoutPath->mPathPoints.front().Distance(A) > 0.5f);
-	const bool IsNeedPath = (mScoutPath == nullptr || !mScoutPath->IsValid() || GoalMoved || StartMoved);
+	const bool IsNeedPath = (mScoutPath == nullptr || !mScoutPath->IsValid() || StartMoved);
 	if (IsNeedPath) {
 		const Engine::FPathFindingResult Result = FindPathSync(Engine::FNavAgentProperties{}, { A, B });
 
 		if (Result.IsSuccessful()) {
 			mScoutPath = Result.mPath;
-			mScoutGoal = B;
 		}
 	}
 
@@ -296,6 +287,12 @@ void NavigationSystem::FNavigationSystem::UpdateNavigationGuidance(Engine::UWorl
 			}
 		}
 	}
+}
+
+void NavigationSystem::FNavigationSystem::SetGuidanceGoal(const std::optional<FVector>& Goal)
+{
+	mScoutGoal = Goal;
+	mScoutPath.reset();
 }
 
 void NavigationSystem::FNavigationSystem::BuildNavigation()
