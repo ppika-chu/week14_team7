@@ -45,13 +45,14 @@ namespace Engine {
     Engine::UPathFollowingComponent::~UPathFollowingComponent() = default;
 
     /**
-     * @details 진행 중이던 이동은 RequestMove가 Aborted로 끝냅니다. 길을 못 찾으면 이전 목적지로 계속 가지 않게 AbortMove합니다.
+     * @details 새 목적지를 기록하기 전에 이전 이동과 그 목적지 표시를 끝냅니다.
      */
     bool Engine::UPathFollowingComponent::SimpleMoveToLocation(const FVector& Goal) {
         Engine::UWorld* World{GetWorld()};
         const Engine::AActor* Owner{GetOwner()};
         Engine::UNavigationSystemBase* Navigation{World != nullptr ? World->GetNavigationSystem() : nullptr};
 
+        AbortMove();
         mMoveGoal = Goal;
         mMoveGoalQuery.reset();
 
@@ -61,8 +62,6 @@ namespace Engine {
             if (Navigation != nullptr) {
                 Navigation->SetGuidanceGoal(std::nullopt);
             }
-
-            AbortMove();
 
             return false;
         }
@@ -77,8 +76,6 @@ namespace Engine {
                   Start.x, Start.y, Start.z, Goal.x, Goal.y, Goal.z, mMoveGoalQuery->mResult == Engine::ENavigationQueryResult::Success ? "Success" : "Fail", PointCount);
 
         if (mMoveGoalQuery->mResult != Engine::ENavigationQueryResult::Success || !RequestMove(mMoveGoalQuery->mPath, Agent)) {
-            AbortMove();
-
             return false;
         }
 
@@ -309,6 +306,8 @@ namespace Engine {
     void Engine::UPathFollowingComponent::Finish(Engine::EPathFollowingResult Result) {
         mStatus = Engine::EPathFollowingStatus::Idle;
         mLastResult = Result;
+        mMoveGoal.reset();
+        mMoveGoalQuery.reset();
         mPath.reset();
         mNextPathIndex = 0;
         mMoveVelocity = {};
