@@ -58,6 +58,10 @@ namespace Engine {
             (void)World;
         }
 
+        virtual void UpdateNavigationGuidance(Engine::UWorld& World) {
+            (void)World;
+        }
+
         virtual void BuildNavigation() {}
     };
 

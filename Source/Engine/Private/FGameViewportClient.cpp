@@ -401,6 +401,10 @@ namespace Engine {
         Engine::FSceneViewFamily Family{World->GetScene(), Viewport->GetRenderTarget(), View, nullptr};
         Family.mShowFlags.mDepthOfField = mShowDepthOfField;
 
+        if (World->GetNavigationSystem() != nullptr) {
+            World->GetNavigationSystem()->UpdateNavigationGuidance(*World);
+        }
+
         if (mNavigationView && World->GetNavigationSystem() != nullptr) {
             World->GetNavigationSystem()->DrawDebugNavigation(*World);
         }

@@ -172,12 +172,6 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 {
 	using namespace Core::Literals;
 
-	if (!mNavMeshBuilt) {
-		BuildNavMesh(Engine::FNavAgentProperties{});
-	}
-
-	if (!mNavMesh) return;
-
 	const dtNavMesh* NavMesh = mNavMesh;
 	if (NavMesh == nullptr) return;
 
@@ -223,29 +217,7 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 	if (Vertices.empty()) return;
 	Engine::DrawDebugMesh(World, Vertices, Indices, { 0.0f, 0.8f, 0.3f }, true, 0.35f);
 
-	FVector A{};
 	
-	for (const auto& Actor : World.GetPersistentLevel()->GetActors()) {
-		if (CoreUObject::Cast<Engine::ASkeletalMeshActor>(Actor.get()) != nullptr) {
-			A = Actor->GetActorLocation();
-			break;
-		}
-	}
-
-	FVector B{ -0.5, 5.0f, 0.75};
-
-	// 경로 리셋 여부 결정하기
-	const bool GoalMoved = (mScoutGoal.Distance(B) > 0.1f);
-	const bool StartMoved = (mScoutPath != nullptr && !mScoutPath->mPathPoints.empty() && mScoutPath->mPathPoints.front().Distance(A) > 1.0f);
-	const bool IsNeedPath = (mScoutPath == nullptr || !mScoutPath->IsValid() || GoalMoved || StartMoved);
-	if (IsNeedPath) {
-		const Engine::FPathFindingResult Result = FindPathSync(Engine::FNavAgentProperties{}, { A, B });
-
-		if (Result.IsSuccessful()) {
-			mScoutPath = Result.mPath;
-			mScoutGoal = B;
-		}
-	}
 
 	if (mScoutPath!=nullptr && mScoutPath->IsValid()) {
 		const Core::TArray<FVector>& Points{ mScoutPath->mPathPoints };
@@ -256,7 +228,44 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 
 		Engine::DrawDebugSphere(World, Points.front() + FVector{ 0.0f, 0.0f, 0.3f }, 0.3_m, { 1.0f, 0.8f, 0.1f }, true, 2.0f);
 		Engine::DrawDebugSphere(World, Points.back() + FVector{ 0.0f, 0.0f, 0.3f }, 0.3_m, { 1.0f, 0.2f, 0.1f }, true, 2.0f);
+	}
+}
+
+void NavigationSystem::FNavigationSystem::UpdateNavigationGuidance(Engine::UWorld& World) {
+	if (!mNavMeshBuilt) {
+		BuildNavMesh(Engine::FNavAgentProperties{});
+	}
+
+	if (!mNavMesh) return;
 	
+	FVector A{};
+
+	for (const auto& Actor : World.GetPersistentLevel()->GetActors()) {
+		if (CoreUObject::Cast<Engine::ASkeletalMeshActor>(Actor.get()) != nullptr) {
+			A = Actor->GetActorLocation();
+			break;
+		}
+	}
+
+	FVector B{ -0.5, 5.0f, 0.75 };
+
+	// 경로 리셋 여부 결정하기
+	const bool GoalMoved = (mScoutGoal.Distance(B) > 0.1f);
+	const bool StartMoved = (mScoutPath != nullptr && !mScoutPath->mPathPoints.empty() && mScoutPath->mPathPoints.front().Distance(A) > 0.5f);
+	const bool IsNeedPath = (mScoutPath == nullptr || !mScoutPath->IsValid() || GoalMoved || StartMoved);
+	if (IsNeedPath) {
+		const Engine::FPathFindingResult Result = FindPathSync(Engine::FNavAgentProperties{}, { A, B });
+
+		if (Result.IsSuccessful()) {
+			mScoutPath = Result.mPath;
+			mScoutGoal = B;
+		}
+	}
+
+	if (mScoutPath != nullptr && mScoutPath->IsValid()) {
+		const Core::TArray<FVector>& Points{ mScoutPath->mPathPoints };
+
+
 		// 안내벌레 
 		constexpr Index_t ScoutFlyCount = 15;
 		if (mRunMode != Engine::ENavigationSystemRunMode::EditorMode && mScoutFlies.empty()) {
