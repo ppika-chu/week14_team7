@@ -73,6 +73,7 @@ void NavigationSystem::FNavigationSystem::CleanUp()
 	mNavQuery = nullptr;
 
 	mScoutPath.reset();
+	mScoutActive = false;
 
 	for (Engine::AParticleSystemActor* Fly : mScoutFlies) {
 		if (Fly != nullptr) {
@@ -243,6 +244,24 @@ void NavigationSystem::FNavigationSystem::UpdateNavigationGuidance(Engine::UWorl
 	if (Player == nullptr) return;
 	const FVector A{ Player->GetActorLocation() };
 
+	const FVector Flat{ A.x - B.x, A.y - B.y, 0.0f };
+	if (Flat.Length() < 0.5f) {
+		mScoutPath.reset();
+
+		if(mScoutActive)
+		{
+			for (Engine::AParticleSystemActor* Fly : mScoutFlies) {
+				if (Fly != nullptr && Fly->GetParticleSystemComponent() != nullptr) {
+					Fly->GetParticleSystemComponent()->DeactivateSystem();
+				}
+			}
+
+			mScoutActive = false;
+		}
+
+		return;
+	}
+
 	const bool StartMoved = (mScoutPath != nullptr && !mScoutPath->mPathPoints.empty() && mScoutPath->mPathPoints.front().Distance(A) > 0.5f);
 	const bool IsNeedPath = (mScoutPath == nullptr || !mScoutPath->IsValid() || StartMoved);
 	if (IsNeedPath) {
@@ -271,14 +290,33 @@ void NavigationSystem::FNavigationSystem::UpdateNavigationGuidance(Engine::UWorl
 					}
 				}
 			}
+			mScoutActive = true;
 		}
 
 		// 경로 안내 
 		if (mRunMode != Engine::ENavigationSystemRunMode::EditorMode && !mScoutFlies.empty()) {
+			if (!mScoutActive) {
+				for (Engine::AParticleSystemActor* Fly : mScoutFlies) {
+					if (Fly != nullptr && Fly->GetParticleSystemComponent() != nullptr) {
+						Fly->GetParticleSystemComponent()->ActivateSystem(true);
+					}
+				}
+
+				mScoutActive = true;
+			}
+			
 			const auto Now = std::chrono::steady_clock::now().time_since_epoch();
 			const float Seconds = std::chrono::duration<float>(Now).count();
 			const float Progress = std::fmod(Seconds * 0.15f, 1.0f);
 			for (Index_t i = 0; i < mScoutFlies.size(); ++i) {
+				if (mScoutFlies[i] == nullptr) continue;
+
+				if (Engine::UParticleSystemComponent * Particles{ mScoutFlies[i]->GetParticleSystemComponent() }) {
+					if (!mScoutActive) {
+						Particles->ActivateSystem(true);
+					}
+				}
+
 				const float Offset{ static_cast<float>(i) / static_cast<float>(mScoutFlies.size()) };
 				const float Ratio{ std::fmod(Progress + Offset, 1.0f) };
 

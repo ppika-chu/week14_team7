@@ -312,6 +312,12 @@ namespace Engine {
         mNextPathIndex = 0;
         mMoveVelocity = {};
         mBlockCheckElapsed = -1.0f;
+
+        if (Engine::UWorld * World{ GetWorld() }) {
+            if (Engine::UNavigationSystemBase * Navigation{ World->GetNavigationSystem() }) {
+                Navigation->SetGuidanceGoal(std::nullopt);
+            }
+        }
     }
 
 }

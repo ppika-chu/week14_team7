@@ -56,6 +56,7 @@ namespace NavigationSystem {
         Engine::FNavPathSharedPtr mScoutPath{};
 
         std::optional<FVector> mScoutGoal{};
+        bool mScoutActive = false;
 
     };
 }
