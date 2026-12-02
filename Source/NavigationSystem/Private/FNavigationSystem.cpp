@@ -4,15 +4,40 @@
 #include "Core/Literals/UnitLiterals.h"
 #include "CoreUObject/Reflection/Cast.h"
 #include "Engine/UWorld.h"
-#include "Engine/ULevel.h"
-#include "Engine/APawn.h"
-#include "Engine/ASkeletalMeshActor.h"
+#include "Engine/AParticleSystemActor.h"
+#include "Engine/Component/UParticleSystemComponent.h"
 
 /**
  * @file ClothingMeshUtils.cpp
  * @brief 월드마다 쓸 내비 시스템 만들기
  * @ingroup PhysicsRuntime
  */
+
+namespace {
+	FVector PointOnPath(const Core::TArray <FVector>& Points, float Ratio) {
+		if (Points.empty()) return {};
+		
+		float TotalLength = 0.0f;
+		for (int i = 0; i < Points.size()-1; ++i) {
+			TotalLength += Points[i].Distance(Points[i + 1]);
+		}
+	
+		float d = TotalLength * Ratio;	// d: 목표 거리 
+
+		for (int i = 0; i < Points.size() - 1; ++i) {
+			float IntervalDist = Points[i].Distance(Points[i + 1]);
+			if (d < IntervalDist) {
+				// 해당 구간에 속한다면 보간해 출력 
+				if (IntervalDist < 0.0001f) continue;
+
+				float t = d / IntervalDist;
+				return Points[i] + (Points[i + 1] - Points[i]) * t;
+			}
+			else d -= IntervalDist;
+		}
+		return Points.back();
+	}
+}
 
 NavigationSystem::FNavigationSystem::~FNavigationSystem()
 {
@@ -46,6 +71,16 @@ void NavigationSystem::FNavigationSystem::CleanUp()
 
 	dtFreeNavMeshQuery(mNavQuery);
 	mNavQuery = nullptr;
+
+	mScoutPath.reset();
+	mScoutActive = false;
+
+	for (Engine::AParticleSystemActor* Fly : mScoutFlies) {
+		if (Fly != nullptr) {
+			Fly->Destroy();
+		}
+	}
+	mScoutFlies.clear();
 }
 
 Engine::FPathFindingResult NavigationSystem::FNavigationSystem::FindPathSync
@@ -135,12 +170,6 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 {
 	using namespace Core::Literals;
 
-	if (!mNavMeshBuilt) {
-		BuildNavMesh(Engine::FNavAgentProperties{});
-	}
-
-	if (!mNavMesh) return;
-
 	const dtNavMesh* NavMesh = mNavMesh;
 	if (NavMesh == nullptr) return;
 
@@ -186,20 +215,10 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 	if (Vertices.empty()) return;
 	Engine::DrawDebugMesh(World, Vertices, Indices, { 0.0f, 0.8f, 0.3f }, true, 0.35f);
 
-	FVector A{};
 	
-	for (const auto& Actor : World.GetPersistentLevel()->GetActors()) {
-		if (CoreUObject::Cast<Engine::ASkeletalMeshActor>(Actor.get()) != nullptr) {
-			A = Actor->GetActorLocation();
-			break;
-		}
-	}
 
-	FVector B{ A.x + 5.0f, A.y + 5.0f, A.z };
-
-	const Engine::FPathFindingResult Result = FindPathSync(Engine::FNavAgentProperties{}, { A, B });
-	if (Result.IsSuccessful() && Result.mPath != nullptr) {
-		const Core::TArray<FVector>& Points{ Result.mPath->mPathPoints };
+	if (mScoutPath!=nullptr && mScoutPath->IsValid()) {
+		const Core::TArray<FVector>& Points{ mScoutPath->mPathPoints };
 
 		for (Index_t i = 0; i + 1 < Points.size(); ++i) {
 			Engine::DrawDebugLine(World, Points[i] + FVector{ 0.0f, 0.0f, 0.3f }, Points[i + 1] + FVector{ 0.0f, 0.0f, 0.3f }, { 1.0f, 0.2f, 0.1f }, true, 3.0f);
@@ -208,6 +227,110 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 		Engine::DrawDebugSphere(World, Points.front() + FVector{ 0.0f, 0.0f, 0.3f }, 0.3_m, { 1.0f, 0.8f, 0.1f }, true, 2.0f);
 		Engine::DrawDebugSphere(World, Points.back() + FVector{ 0.0f, 0.0f, 0.3f }, 0.3_m, { 1.0f, 0.2f, 0.1f }, true, 2.0f);
 	}
+}
+
+void NavigationSystem::FNavigationSystem::UpdateNavigationGuidance(Engine::UWorld& World) {
+	if (!mNavMeshBuilt) {
+		BuildNavMesh(Engine::FNavAgentProperties{});
+	}
+
+	if (!mNavMesh) return;
+
+	if (!mScoutGoal.has_value()) return;
+
+	const FVector B{*mScoutGoal};
+
+	const Engine::AActor* Player{ World.GetInputTarget() };
+	if (Player == nullptr) return;
+	const FVector A{ Player->GetActorLocation() };
+
+	const FVector Flat{ A.x - B.x, A.y - B.y, 0.0f };
+	if (Flat.Length() < 0.5f) {
+		mScoutPath.reset();
+
+		if(mScoutActive)
+		{
+			for (Engine::AParticleSystemActor* Fly : mScoutFlies) {
+				if (Fly != nullptr && Fly->GetParticleSystemComponent() != nullptr) {
+					Fly->GetParticleSystemComponent()->DeactivateSystem();
+				}
+			}
+
+			mScoutActive = false;
+		}
+
+		return;
+	}
+
+	const bool StartMoved = (mScoutPath != nullptr && !mScoutPath->mPathPoints.empty() && mScoutPath->mPathPoints.front().Distance(A) > 0.5f);
+	const bool IsNeedPath = (mScoutPath == nullptr || !mScoutPath->IsValid() || StartMoved);
+	if (IsNeedPath) {
+		const Engine::FPathFindingResult Result = FindPathSync(Engine::FNavAgentProperties{}, { A, B });
+
+		if (Result.IsSuccessful()) {
+			mScoutPath = Result.mPath;
+		}
+	}
+
+	if (mScoutPath != nullptr && mScoutPath->IsValid()) {
+		const Core::TArray<FVector>& Points{ mScoutPath->mPathPoints };
+
+
+		// 안내벌레 
+		constexpr Index_t ScoutFlyCount = 15;
+		if (mRunMode != Engine::ENavigationSystemRunMode::EditorMode && mScoutFlies.empty()) {
+			for (Index_t i = 0; i < ScoutFlyCount; ++i) {
+				mScoutFlies.push_back(CoreUObject::Cast<Engine::AParticleSystemActor>(World.SpawnActor(Engine::AParticleSystemActor::StaticClass())));
+				if (mScoutFlies[i] != nullptr) {
+					Engine::UParticleSystemComponent* Particles = mScoutFlies[i]->GetParticleSystemComponent();
+
+					if (Particles != nullptr) {
+						Particles->SetTemplatePath("Week12Particles/Particles/DefaultTest_SplashLOD.masset");
+						Particles->ActivateSystem(true);
+					}
+				}
+			}
+			mScoutActive = true;
+		}
+
+		// 경로 안내 
+		if (mRunMode != Engine::ENavigationSystemRunMode::EditorMode && !mScoutFlies.empty()) {
+			if (!mScoutActive) {
+				for (Engine::AParticleSystemActor* Fly : mScoutFlies) {
+					if (Fly != nullptr && Fly->GetParticleSystemComponent() != nullptr) {
+						Fly->GetParticleSystemComponent()->ActivateSystem(true);
+					}
+				}
+
+				mScoutActive = true;
+			}
+			
+			const auto Now = std::chrono::steady_clock::now().time_since_epoch();
+			const float Seconds = std::chrono::duration<float>(Now).count();
+			const float Progress = std::fmod(Seconds * 0.15f, 1.0f);
+			for (Index_t i = 0; i < mScoutFlies.size(); ++i) {
+				if (mScoutFlies[i] == nullptr) continue;
+
+				if (Engine::UParticleSystemComponent * Particles{ mScoutFlies[i]->GetParticleSystemComponent() }) {
+					if (!mScoutActive) {
+						Particles->ActivateSystem(true);
+					}
+				}
+
+				const float Offset{ static_cast<float>(i) / static_cast<float>(mScoutFlies.size()) };
+				const float Ratio{ std::fmod(Progress + Offset, 1.0f) };
+
+				if (mScoutFlies[i] == nullptr) continue;
+				mScoutFlies[i]->SetActorLocation(PointOnPath(Points, Ratio) + FVector{ 0.0f, 0.0f, 1.0f });
+			}
+		}
+	}
+}
+
+void NavigationSystem::FNavigationSystem::SetGuidanceGoal(const std::optional<FVector>& Goal)
+{
+	mScoutGoal = Goal;
+	mScoutPath.reset();
 }
 
 void NavigationSystem::FNavigationSystem::BuildNavigation()

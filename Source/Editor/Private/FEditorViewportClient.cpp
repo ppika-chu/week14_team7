@@ -549,6 +549,11 @@ namespace Editor {
 
         const Engine::FSceneView View{CalcSceneView(Viewport->GetSize())};
 
+        // 경로 안내 연출은 디버그 표시와 무관하게 갱신한다! 
+        if (World->GetNavigationSystem() != nullptr) {
+            World->GetNavigationSystem()->UpdateNavigationGuidance(*World);
+        }
+
         // 내비 표시를 켠 뷰포트에서만 그립니다. 구현이 월드의 디버그 버퍼에 쌓으므로 아래 복사보다 먼저 부릅니다.
         if (mShowFlags.mNavigation && World->GetNavigationSystem() != nullptr) {
             World->GetNavigationSystem()->DrawDebugNavigation(*World);
