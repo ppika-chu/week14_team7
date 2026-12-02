@@ -11,9 +11,11 @@
 
 #pragma once
 
+#include "Core/Types.h"
 #include "Engine/AI/Navigation/FNavAgentProperties.h"
 #include "Engine/AI/Navigation/NavigationTypes.h"
 
+#include <filesystem>
 #include <optional>
 
 namespace Engine {
@@ -73,6 +75,50 @@ namespace Engine {
         }
 
         virtual void BuildNavigation() {}
+
+        /**
+         * @brief 구워 둔 내비메시를 내비메시 에셋 파일로 저장합니다.
+         * @param[in] Path 저장할 .masset 파일의 경로입니다.
+         * @param[out] Error 실패 원인을 받을 오류 문자열입니다.
+         * @return 요청한 처리를 완료하면 true, 실패하면 false입니다.
+         */
+        virtual bool SaveNavMesh(const std::filesystem::path& Path, Core::FString& Error) {
+            (void)Path;
+            Error = "This navigation system cannot save a nav mesh asset";
+
+            return false;
+        }
+
+        /**
+         * @brief 내비메시 에셋 파일을 읽어 다시 굽지 않고 내비메시를 복원합니다.
+         * @param[in] Path 읽을 .masset 파일의 경로입니다.
+         * @param[out] Error 실패 원인을 받을 오류 문자열입니다.
+         * @return 요청한 처리를 완료하면 true, 실패하면 false입니다. 실패하면 호출한 쪽이 BuildNavigation으로 되돌아가야 합니다.
+         */
+        virtual bool LoadNavMesh(const std::filesystem::path& Path, Core::FString& Error) {
+            (void)Path;
+            Error = "This navigation system cannot load a nav mesh asset";
+
+            return false;
+        }
+
+        /**
+         * @brief 이 월드의 내비메시를 담아 둘 에셋 경로를 알려 줍니다.
+         * @details 에디터가 장면을 열거나 저장할 때 넣어 줍니다. 경로가 있으면 에디터 월드에서 내비메시를 구울 때마다
+         *          그 결과를 에셋에 남겨, 다음 실행과 PIE가 다시 굽지 않게 합니다.
+         * @param[in] Path 내비메시를 저장할 .masset 경로이며, 빈 경로이면 저장하지 않습니다.
+         */
+        virtual void SetNavMeshAssetPath(const std::filesystem::path& Path) {
+            (void)Path;
+        }
+
+        /**
+         * @brief 내비메시가 이미 준비되어 다시 구울 필요가 없는지 반환합니다.
+         * @return 구워져 있거나 에셋에서 복원했으면 true, 그렇지 않으면 false입니다.
+         */
+        virtual bool IsNavMeshReady() const {
+            return false;
+        }
     };
 
 }

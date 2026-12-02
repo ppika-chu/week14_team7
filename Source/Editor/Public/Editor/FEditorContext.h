@@ -554,6 +554,18 @@ namespace Editor {
         const std::filesystem::path& GetScenePath() const;
 
         /**
+         * @brief 현재 장면에 딸린 내비메시 에셋의 경로를 반환합니다.
+         * @details 언리얼이 내비메시를 레벨과 함께 저장하는 것을 흉내 내어, 장면 파일 옆에 "<장면 이름>_NavMesh.masset"으로 둡니다.
+         * @return 장면이 아직 저장된 적 없으면 빈 경로입니다.
+         */
+        std::filesystem::path GetNavMeshAssetPath() const;
+
+        /**
+         * @brief 지금 장면의 내비메시 에셋 경로를 내비 시스템에 알려 주고, 이미 구워 둔 것이 있으면 꽂습니다.
+         */
+        void ApplyNavMeshAsset();
+
+        /**
          * @brief 마지막 저장 이후 변경 여부를 반환합니다.
          * @return 저장하지 않은 변경이 있으면 true입니다.
          */

@@ -6,6 +6,10 @@
 #include "Engine/UWorld.h"
 #include "Engine/AParticleSystemActor.h"
 #include "Engine/Component/UParticleSystemComponent.h"
+#include "FNavMeshSerializer.h"
+#include "Asset/FAssetFile.h"
+#include "Core/Log/Log.h"
+#include <span>
 
 /**
  * @file ClothingMeshUtils.cpp
@@ -14,6 +18,8 @@
  */
 
 namespace {
+	DEFINE_LOG_CATEGORY_STATIC(LogNavigationSystem, Log, All);
+
 	FVector PointOnPath(const Core::TArray <FVector>& Points, float Ratio) {
 		if (Points.empty()) return {};
 		
@@ -40,12 +46,12 @@ namespace {
 
 	FVector GetTileArray(const dtMeshTile* Tile, const dtPoly& Poly, const dtPolyDetail& Detail, unsigned char Index) {
 		// 어느 배열에서 꺼낼지 고르기 
-		const float* V;
+		const float* V{};
 		if (Index < Poly.vertCount) {
-			&Tile->verts[Poly.verts[Index] * 3];
+			V = &Tile->verts[Poly.verts[Index] * 3];
 		}
 		else {
-			&Tile->detailVerts[(Detail.vertBase + Index - Poly.vertCount) * 3];
+			V = &Tile->detailVerts[(Detail.vertBase + Index - Poly.vertCount) * 3];
 		}
 
 		FVector Vector = Engine::FromYUp({ V[0], V[1], V[2] });		// Y-up -> Z-up 변환
@@ -71,6 +77,7 @@ void NavigationSystem::FNavigationSystem::CleanUp()
 
 	mWorld = nullptr;
 	mRunMode = Engine::ENavigationSystemRunMode::Invalid;
+	mNavMeshAssetPath.clear();
 
 	rcFreeCompactHeightfield(mCompact);
 	mCompact = nullptr;
@@ -394,6 +401,20 @@ bool NavigationSystem::FNavigationSystem::BuildNavMesh(const Engine::FNavAgentPr
 	if (dtStatusFailed(mNavQuery->init(mNavMesh, 2048))) return false;
 
 	mNavMeshBuilt = true;
+
+	// 언리얼이 내비메시를 레벨과 함께 저장하듯, 에디터에서 구운 결과는 바로 에셋에 남깁니다.
+	// 그래야 다음에 장면을 열 때도, PIE가 월드를 복제할 때도 다시 굽지 않습니다.
+	if (mRunMode == Engine::ENavigationSystemRunMode::EditorMode && !mNavMeshAssetPath.empty()) {
+		Core::FString SaveError{};
+
+		if (SaveNavMesh(mNavMeshAssetPath, SaveError)) {
+			MACAW_LOG(LogNavigationSystem, Log, "Saved the baked nav mesh to {}", mNavMeshAssetPath.filename().string());
+		}
+		else {
+			MACAW_LOG(LogNavigationSystem, Warning, "Failed to save the baked nav mesh: {}", SaveError);
+		}
+	}
+
 	return true;
 }
 
@@ -410,3 +431,95 @@ void NavigationSystem::FNavigationSystem::InvalidatePaths()
 }
 
 
+
+bool NavigationSystem::FNavigationSystem::IsNavMeshReady() const
+{
+	return mNavMeshBuilt && mNavMesh != nullptr;
+}
+
+bool NavigationSystem::FNavigationSystem::SaveNavMesh(const std::filesystem::path& Path, Core::FString& Error)
+{
+	Error.clear();
+
+	if (!IsNavMeshReady()) {
+		Error = "Nav mesh has not been built yet";
+
+		return false;
+	}
+
+	Core::TArray<Uint8> Payload{};
+
+	if (!NavigationSystem::SaveNavMeshPayload(*mNavMesh, mBuildSettings, Engine::FNavAgentProperties{}, Payload, Error)) {
+		return false;
+	}
+
+	return Asset::FAssetFile::Save(Path, Asset::EAssetType::NavMesh,
+		std::span<const Uint8>{Payload.data(), Payload.size()}, Error);
+}
+
+bool NavigationSystem::FNavigationSystem::LoadNavMesh(const std::filesystem::path& Path, Core::FString& Error)
+{
+	Error.clear();
+
+	std::error_code Code{};
+
+	if (!std::filesystem::exists(Path, Code) || Code) {
+		Error = "Nav mesh asset does not exist";
+
+		return false;
+	}
+
+	Core::TArray<Uint8> Payload{};
+
+	if (!Asset::FAssetFile::Load(Path, Asset::EAssetType::NavMesh, Payload, Error)) {
+		return false;
+	}
+
+	// 성공할 때까지는 쓰고 있던 내비메시를 건드리지 않습니다. 실패하면 호출한 쪽이 다시 구우면 됩니다.
+	dtNavMesh* Loaded{dtAllocNavMesh()};
+
+	if (Loaded == nullptr) {
+		Error = "Failed to allocate a nav mesh";
+
+		return false;
+	}
+
+	if (!NavigationSystem::LoadNavMeshPayload(Payload, mBuildSettings, Engine::FNavAgentProperties{}, *Loaded, Error)) {
+		dtFreeNavMesh(Loaded);
+
+		return false;
+	}
+
+	dtNavMeshQuery* Query{dtAllocNavMeshQuery()};
+
+	if (Query == nullptr) {
+		dtFreeNavMesh(Loaded);
+		Error = "Failed to allocate a nav mesh query";
+
+		return false;
+	}
+
+	if (dtStatusFailed(Query->init(Loaded, 2048))) {
+		dtFreeNavMeshQuery(Query);
+		dtFreeNavMesh(Loaded);
+		Error = "Failed to initialize the nav mesh query";
+
+		return false;
+	}
+
+	InvalidatePaths();
+
+	dtFreeNavMeshQuery(mNavQuery);
+	dtFreeNavMesh(mNavMesh);
+
+	mNavMesh = Loaded;
+	mNavQuery = Query;
+	mNavMeshBuilt = true;
+
+	return true;
+}
+
+void NavigationSystem::FNavigationSystem::SetNavMeshAssetPath(const std::filesystem::path& Path)
+{
+	mNavMeshAssetPath = Path;
+}
