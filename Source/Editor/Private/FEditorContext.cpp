@@ -4,6 +4,7 @@
  * @ingroup Editor
  */
 
+#include "Engine/AI/Navigation/UNavigationSystemBase.h"
 #include "Core/Types.h"
 #include "Core/Literals/AngleFunctions.h"
 #include "Editor/FEditorContext.h"
@@ -1049,6 +1050,8 @@ namespace Editor {
         mScenePath = ScenePath;
         mSavedSceneRevision = mSceneRevision;
 
+        ApplyNavMeshAsset();
+
         AddLog("Saved " + Core::FilePath::ToUtf8(ScenePath));
 
         if (mSceneSavedHandler) {
@@ -1076,6 +1079,8 @@ namespace Editor {
         mScenePath = Path;
         ClearSceneHistory();
         mSavedSceneRevision = mSceneRevision;
+
+        ApplyNavMeshAsset();
 
         if (mCameraRestorer) {
             mCameraRestorer(mEngine->GetWorldContext(mWorld)->GetEditorCamera());
@@ -1280,6 +1285,48 @@ namespace Editor {
      */
     const std::filesystem::path& Editor::FEditorContext::GetScenePath() const {
         return mScenePath;
+    }
+
+    /**
+     * @brief 현재 장면에 딸린 내비메시 에셋의 경로를 반환합니다.
+     */
+    std::filesystem::path Editor::FEditorContext::GetNavMeshAssetPath() const {
+        if (mScenePath.empty()) {
+            return {};
+        }
+
+        return mScenePath.parent_path() / (mScenePath.stem().wstring() + L"_NavMesh.masset");
+    }
+
+    /**
+     * @brief 지금 장면의 내비메시 에셋 경로를 내비 시스템에 알려 주고, 이미 구워 둔 것이 있으면 꽂습니다.
+     * @details 경로를 알려 두면 에디터에서 내비메시를 구울 때마다 그 결과가 에셋에 남습니다.
+     */
+    void Editor::FEditorContext::ApplyNavMeshAsset() {
+        Engine::UWorld* OpenedWorld{GetWorld()};
+
+        if (OpenedWorld == nullptr) {
+            return;
+        }
+
+        Engine::UNavigationSystemBase* NavigationSystem{OpenedWorld->GetNavigationSystem()};
+
+        if (NavigationSystem == nullptr) {
+            return;
+        }
+
+        const std::filesystem::path NavMeshPath{GetNavMeshAssetPath()};
+        NavigationSystem->SetNavMeshAssetPath(NavMeshPath);
+
+        if (NavMeshPath.empty() || NavigationSystem->IsNavMeshReady()) {
+            return;
+        }
+
+        Core::FString NavMeshError{};
+
+        if (NavigationSystem->LoadNavMesh(NavMeshPath, NavMeshError)) {
+            AddLog("Loaded the baked nav mesh from " + Core::FilePath::ToUtf8(NavMeshPath.filename()));
+        }
     }
 
     /**

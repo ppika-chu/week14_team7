@@ -33,6 +33,10 @@ namespace NavigationSystem {
         void SetGuidanceGoal(const std::optional<FVector>& Goal) override;
 
         void BuildNavigation() override;
+        bool SaveNavMesh(const std::filesystem::path& Path, Core::FString& Error) override;
+        bool LoadNavMesh(const std::filesystem::path& Path, Core::FString& Error) override;
+        bool IsNavMeshReady() const override;
+        void SetNavMeshAssetPath(const std::filesystem::path& Path) override;
     private:
         bool BuildNavMesh(const Engine::FNavAgentProperties& Agent);
         void InvalidatePaths();
@@ -45,6 +49,11 @@ namespace NavigationSystem {
         rcCompactHeightfield* mCompact = nullptr;
         bool mNavMeshBuilt{};
         FNavMeshBuildSettings mBuildSettings;
+
+        /**
+         * @brief 구운 내비메시를 남겨 둘 에셋 경로입니다. 비어 있으면 저장하지 않습니다.
+         */
+        std::filesystem::path mNavMeshAssetPath{};
 
         rcPolyMesh* mPolyMesh = nullptr;
         rcPolyMeshDetail* mPolyDetail = nullptr;

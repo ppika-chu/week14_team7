@@ -240,7 +240,25 @@ void FEditorShell::DrawMenu() {
             Engine::UWorld* BuildWorld{mContext->GetWorld()};
 
             if (ImGui::MenuItem("Build Navigation", nullptr, false, BuildWorld != nullptr && BuildWorld->GetNavigationSystem() != nullptr)) {
-                BuildWorld->GetNavigationSystem()->BuildNavigation();
+                Engine::UNavigationSystemBase* NavigationSystem{BuildWorld->GetNavigationSystem()};
+                NavigationSystem->BuildNavigation();
+
+                // 구운 결과를 장면 옆 내비메시 에셋에 남겨 두어야 PIE가 다시 굽지 않습니다.
+                const std::filesystem::path NavMeshPath{mContext->GetNavMeshAssetPath()};
+
+                if (NavMeshPath.empty()) {
+                    mContext->AddLog("Navigation built, but the scene must be saved before its nav mesh can be saved");
+                }
+                else {
+                    Core::FString Error{};
+
+                    if (NavigationSystem->SaveNavMesh(NavMeshPath, Error)) {
+                        mContext->AddLog("Navigation built and saved to " + NavMeshPath.filename().string());
+                    }
+                    else {
+                        mContext->AddLog("Navigation built, but saving its asset failed: " + Error);
+                    }
+                }
             }
 
             ImGui::EndMenu();

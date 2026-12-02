@@ -83,7 +83,12 @@ namespace Asset {
          * @brief 뼈별 충돌 모양과 관절 설정을 바이너리 본문으로 저장하는 물리 에셋입니다.
          */
         PhysicsAsset,
-        Redirector
+        Redirector,
+
+        /**
+         * @brief 구운 Detour 내비메시 타일을 바이너리 본문으로 저장하는 내비메시 에셋입니다. 값이 파일에 기록되므로 항상 끝에 추가합니다.
+         */
+        NavMesh
     };
 
     /**
