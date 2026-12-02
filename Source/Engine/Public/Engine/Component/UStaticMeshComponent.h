@@ -105,6 +105,10 @@ namespace Engine {
         /** @brief 다음 내비메시 빌드에서 이 메시를 수집할지 정합니다. */
         void SetCanEverAffectNavigation(bool Enabled);
 
+        /** Use authored box colliders as the walkable floor and obstacle geometry. */
+        UPROPERTY(Edit, Serialize, Category = "Navigation", Name = "UseBoxCollisionForNavigation")
+        bool mUseBoxCollisionForNavigation{false};
+
         /**
          * @brief 충돌이 켜져 있으면 표시 중인 메시에 맞는 충돌 형상을 반환합니다.
          * @return 메시 경로가 비어 있으면 기본 프리미티브 종류가 공유하는 바디 셋업이고, 그렇지 않으면 불러온 메시가 소유한 바디 셋업입니다.

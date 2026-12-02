@@ -17,6 +17,8 @@
 #include "Engine/ULevel.h"
 #include "Engine/UWorld.h"
 
+#include "PhysicsRuntime/UBodySetup.h"
+
 #include <iomanip>
 #include <limits>
 #include <locale>
@@ -117,6 +119,34 @@ namespace Engine {
         }
 
         for (const UStaticMeshComponent* Component : StaticMeshes) {
+            if (Component->mUseBoxCollisionForNavigation) {
+                const auto* Body = Component->GetBodySetup();
+                if (!Body) continue;
+
+                const auto& Shapes = Body->GetAggGeom();
+                if (Shapes.GetElementCount() == Shapes.mBoxElems.size()) {
+                    static const Core::TArray<Uint32> Faces{
+                        0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6,
+                        0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7,
+                        0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5
+                    };
+                    const FTransform WorldTransform = Component->GetTransform();
+                    for (const auto& Box : Shapes.mBoxElems) {
+                        const auto Scaled = Box.GetScaled(WorldTransform.mScale);
+                        const auto BoxRotation = Scaled.mRotation.Quaternion();
+                        std::array<FVector, 8> Corners;
+                        for (int I = 0; I < 8; ++I) {
+                            const FVector Local{(I & 1 ? 1 : -1) * Scaled.mHalfExtent.x,
+                                                (I & 2 ? 1 : -1) * Scaled.mHalfExtent.y,
+                                                (I & 4 ? 1 : -1) * Scaled.mHalfExtent.z};
+                            Corners[I] = WorldTransform.mLocation + WorldTransform.mRotation.RotateVector(
+                                Scaled.mCenter + BoxRotation.RotateVector(Local));
+                        }
+                        if (!AppendMesh(Corners, Faces, FTransform{}.ToMatrix(), OutVerts, OutTris)) return false;
+                    }
+                    continue;
+                }
+            }
             const Asset::FMeshData& Mesh{Component->GetMeshData()};
             if (!AppendMesh(Mesh.GetPositions(), Mesh.GetIndices(), Component->GetWorldMatrix(), OutVerts, OutTris)) {
                 OutVerts.clear();
