@@ -629,6 +629,14 @@ namespace Engine {
         const FTransform Transform{mBodyInstance.GetBodyTransform()};
         Engine::AActor* Owner{GetOwner()};
 
+        // 처음 받은 결과면 직전 자세가 없으므로 같은 자세에서 시작합니다(보간해도 움직이지 않음).
+        if (!mHasPhysicsPose) {
+            mPhysicsPreviousPose = Transform;
+            mHasPhysicsPose = true;
+        }
+
+        mPhysicsCurrentPose = Transform;
+        mPhysicsWrittenPose = Transform;
         mSyncingFromPhysics = true;
 
         if (Owner != nullptr && Owner->GetRootComponent() == this) {
@@ -638,6 +646,63 @@ namespace Engine {
         }
 
         mSyncingFromPhysics = false;
+    }
+
+    void Engine::UPrimitiveComponent::BeginPhysicsInterpolationStep() {
+        if (mHasPhysicsPose) {
+            mPhysicsPreviousPose = mPhysicsCurrentPose;
+        }
+    }
+
+    void Engine::UPrimitiveComponent::ResetPhysicsInterpolationIfMoved() {
+        if (!mHasPhysicsPose || !mBodyInstance.IsDynamic() || GetTransform().Equals(mPhysicsWrittenPose)) {
+            return;
+        }
+
+        // SetTransform이 바디도 함께 옮겼으므로 바디 자세가 곧 새 위치입니다.
+        const FTransform Transform{mBodyInstance.GetBodyTransform()};
+        mPhysicsPreviousPose = Transform;
+        mPhysicsCurrentPose = Transform;
+        mPhysicsWrittenPose = GetTransform();
+    }
+
+    /**
+     * @brief 예: Alpha 0.25, 직전 x = 10, 현재 x = 10.18이면 x = 10.045에 그립니다.
+     */
+    bool Engine::UPrimitiveComponent::ApplyPhysicsInterpolation(float Alpha) {
+        if (!mBodyInstance.IsDynamic()) {
+            mHasPhysicsPose = false;
+            return false;
+        }
+
+        if (!mHasPhysicsPose) {
+            return true;
+        }
+
+        FTransform Transform{};
+        Transform.mLocation = mPhysicsPreviousPose.mLocation.Lerp(mPhysicsCurrentPose.mLocation, Alpha);
+        Transform.mRotation = mPhysicsPreviousPose.mRotation.Slerp(mPhysicsCurrentPose.mRotation, Alpha).Normalized();
+        Transform.mScale = mPhysicsCurrentPose.mScale;
+        mPhysicsWrittenPose = Transform;
+
+        if (GetTransform().Equals(Transform)) {
+            return true;
+        }
+
+        // 보이는 자세만 바꾸고 바디는 마지막 스텝 자세에 그대로 둡니다.
+        Engine::AActor* Owner{GetOwner()};
+        mSyncingFromPhysics = true;
+
+        if (Owner != nullptr && Owner->GetRootComponent() == this) {
+            Owner->SetActorTransform(Transform);
+        } else {
+            SetTransform(Transform);
+        }
+
+        mSyncingFromPhysics = false;
+        // SetTransform이 값을 정규화했을 수 있으므로 실제로 들어간 값을 기억해 다음 프레임 순간 이동 검사가 오판하지 않게 합니다.
+        mPhysicsWrittenPose = GetTransform();
+        return true;
     }
 
     /**

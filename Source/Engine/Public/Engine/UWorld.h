@@ -690,6 +690,11 @@ namespace Engine {
         Core::FTime mPhysicsTimeAccumulator{};
 
         /**
+         * @brief 고정 스텝 사이 렌더 보간을 받는 동적 바디 컴포넌트입니다. 처음 시뮬레이션 결과를 받을 때 등록합니다.
+         */
+        Core::TArray<CoreUObject::TObjectRef<Engine::UPrimitiveComponent>> mInterpolatedComponents{};
+
+        /**
          * @brief 프레임 말 갱신을 기다리는 컴포넌트 핸들입니다.
          */
         Core::TArray<CoreUObject::TObjectRef<Engine::UPrimitiveComponent>> mDirtyComponents{};

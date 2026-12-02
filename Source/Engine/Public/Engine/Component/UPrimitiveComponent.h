@@ -418,6 +418,25 @@ namespace Engine {
         void SyncComponentToBody();
 
         /**
+         * @brief 고정 스텝 하나를 진행하기 직전에 현재 스텝 자세를 직전 스텝 자세로 넘깁니다.
+         * @details 렌더 보간은 직전 스텝과 현재 스텝 자세 사이를 섞으므로, 이번 스텝에 움직이지 않은 바디도 두 자세를 같게 맞춰야 합니다.
+         */
+        void BeginPhysicsInterpolationStep();
+
+        /**
+         * @brief 컴포넌트가 물리 밖에서 순간 이동했으면 보간 기록을 지우고 바디의 현재 자세에서 다시 시작합니다.
+         * @details 예: Lua SetActorTransform으로 시작 위치에 되돌리면 이전 위치에서 섞지 않고 바로 새 위치에 그립니다.
+         */
+        void ResetPhysicsInterpolationIfMoved();
+
+        /**
+         * @brief 직전·현재 스텝 자세를 Alpha로 섞어 컴포넌트 트랜스폼에 넣습니다. 바디는 옮기지 않습니다.
+         * @param[in] Alpha 다음 스텝까지 쌓인 시간 비율(0 ~ 1)입니다. 0이면 직전 스텝, 1이면 현재 스텝 자세입니다.
+         * @return 보간할 동적 바디가 있으면 true, 바디가 사라졌거나 정적이면 false입니다.
+         */
+        bool ApplyPhysicsInterpolation(float Alpha);
+
+        /**
          * @brief 바디 셋업의 충돌 형상을 현재 트랜스폼에 맞춰 선분으로 수집합니다.
          * @details 물리 바디와 같은 스케일 규칙을 쓰므로 편집 월드에서도 시뮬레이션할 때의 형상을 그대로 보여 줍니다.
          *          선택하면 주황색, 시뮬레이션 설정이면 초록색, 그 밖에는 파란색으로 그립니다.
@@ -542,6 +561,18 @@ namespace Engine {
          * @brief 시뮬레이션 결과를 트랜스폼에 반영하는 중이라 바디를 순간 이동하지 않아야 하는지 여부입니다.
          */
         bool mSyncingFromPhysics{};
+
+        /** @brief 렌더 보간용 직전 고정 스텝의 바디 자세입니다. */
+        FTransform mPhysicsPreviousPose{};
+
+        /** @brief 렌더 보간용 마지막 고정 스텝의 바디 자세입니다. */
+        FTransform mPhysicsCurrentPose{};
+
+        /** @brief 마지막으로 컴포넌트에 넣은 보간 자세입니다. 이것과 다르면 물리 밖에서 옮긴 것으로 봅니다. */
+        FTransform mPhysicsWrittenPose{};
+
+        /** @brief 위 세 자세가 유효한지 여부입니다. */
+        bool mHasPhysicsPose{};
 
         /**
          * @brief 컴포넌트 겹침 시작 이벤트입니다.

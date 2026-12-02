@@ -237,6 +237,7 @@ namespace Engine {
 
         mPhysicsScene.reset();
         mPhysicsTimeAccumulator = {};
+        mInterpolatedComponents.clear();
         mOverlaps.clear();
     }
 
@@ -272,12 +273,41 @@ namespace Engine {
 
         mPhysicsTimeAccumulator = std::min(mPhysicsTimeAccumulator + DeltaTime, Step * static_cast<float>(Settings.mMaxStepsPerFrame));
 
+        // 지난 프레임 이후 게임 코드가 순간 이동시킨 바디는 이전 자세에서 섞지 않도록 보간 기록을 지웁니다.
+        std::erase_if(mInterpolatedComponents, [](const CoreUObject::TObjectRef<Engine::UPrimitiveComponent>& Handle) {
+            return Handle.Get() == nullptr;
+        });
+
+        for (const CoreUObject::TObjectRef<Engine::UPrimitiveComponent>& Handle : mInterpolatedComponents) {
+            Handle.Get()->ResetPhysicsInterpolationIfMoved();
+        }
+
         // 접촉 목록과 움직인 바디 목록은 다음 Simulate에서 바뀌므로 스텝마다 결과를 전달합니다.
-        while (mPhysicsScene != nullptr && !mEndPlayRequested && !mShutdownRequested && mPhysicsTimeAccumulator >= Step && mPhysicsScene->Simulate(Step)) {
+        while (mPhysicsScene != nullptr && !mEndPlayRequested && !mShutdownRequested && mPhysicsTimeAccumulator >= Step) {
+            for (const CoreUObject::TObjectRef<Engine::UPrimitiveComponent>& Handle : mInterpolatedComponents) {
+                if (Engine::UPrimitiveComponent* Component{Handle.Get()}) {
+                    Component->BeginPhysicsInterpolationStep();
+                }
+            }
+
+            if (!mPhysicsScene->Simulate(Step)) {
+                break;
+            }
+
             mPhysicsTimeAccumulator -= Step;
 
             DispatchPhysicsResults();
         }
+
+        // 렌더 보간: 실제 시간은 마지막 스텝보다 누적 시간만큼 앞서 있으므로, 직전·현재 스텝 자세를 그 비율로 섞어 그립니다.
+        // 예: 스텝 1/60초, 남은 누적 0.004초 → Alpha 0.24. 스텝을 0번 돈 프레임도 Alpha가 커지며 부드럽게 나아갑니다.
+        // 화면은 최대 한 스텝(1/60초) 늦게 보이지만, 프레임마다 0·1·2스텝으로 들쭉날쭉 움직이는 현상이 사라집니다.
+        const float Alpha{std::clamp(static_cast<float>(mPhysicsTimeAccumulator / Step), 0.0f, 1.0f)};
+
+        std::erase_if(mInterpolatedComponents, [Alpha](const CoreUObject::TObjectRef<Engine::UPrimitiveComponent>& Handle) {
+            Engine::UPrimitiveComponent* Component{Handle.Get()};
+            return Component == nullptr || !Component->ApplyPhysicsInterpolation(Alpha);
+        });
     }
 
     /**
@@ -331,6 +361,10 @@ namespace Engine {
         for (const CoreUObject::TObjectRef<Engine::UPrimitiveComponent> Handle : Moved) {
             if (Engine::UPrimitiveComponent* Component{Handle.Get()}) {
                 Component->SyncComponentToBody();
+
+                if (std::ranges::find(mInterpolatedComponents, Handle) == mInterpolatedComponents.end()) {
+                    mInterpolatedComponents.push_back(Handle);
+                }
             }
         }
 
