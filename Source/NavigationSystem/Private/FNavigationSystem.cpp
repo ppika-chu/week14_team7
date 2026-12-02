@@ -37,6 +37,21 @@ namespace {
 		}
 		return Points.back();
 	}
+
+	FVector GetTileArray(const dtMeshTile* Tile, const dtPoly& Poly, const dtPolyDetail& Detail, unsigned char Index) {
+		// 어느 배열에서 꺼낼지 고르기 
+		const float* V;
+		if (Index < Poly.vertCount) {
+			&Tile->verts[Poly.verts[Index] * 3];
+		}
+		else {
+			&Tile->detailVerts[(Detail.vertBase + Index - Poly.vertCount) * 3];
+		}
+
+		FVector Vector = Engine::FromYUp({ V[0], V[1], V[2] });		// Y-up -> Z-up 변환
+		Vector.z += 0.05f;
+		return Vector;
+	}
 }
 
 NavigationSystem::FNavigationSystem::~FNavigationSystem()
@@ -180,7 +195,7 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 	for (int TileIndex = 0; TileIndex < mNavMesh->getMaxTiles(); ++TileIndex) {
 		const dtMeshTile* Tile = NavMesh->getTile(TileIndex);
 
-		if (Tile == nullptr || Tile->header == nullptr) continue;
+		if (Tile == nullptr || Tile->header == nullptr || Tile->detailMeshes == nullptr) continue;
 
 		// 다각형 돌기
 		for (int PolyIndex = 0; PolyIndex < Tile->header->polyCount; ++PolyIndex) {
@@ -188,26 +203,28 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 
 			if (Poly.getType() == DT_POLYTYPE_OFFMESH_CONNECTION) continue;	// 점과 점을 잇는 특수 연결은 그리지 않기
 
-			// 꼭짓점 꺼내기 
-			const Int32 Base = static_cast<Int32>(Vertices.size());
-			for (int i = 0; i < Poly.vertCount; ++i) {
-				const float* V = &Tile->verts[Poly.verts[i] * 3];
-				FVector Vector = Engine::FromYUp({ V[0], V[1], V[2] });
-				Vector.z += 0.05f;
-				Vertices.push_back(Vector);
-			}
-			
-			// 부채꼴 인덱스
-			for (int i = 2; i < Poly.vertCount; ++i) {
-				Indices.push_back(Base);
-				Indices.push_back(Base + i - 1);
-				Indices.push_back(Base + i);
-			}
+			const dtPolyDetail& Detail = Tile->detailMeshes[PolyIndex];
 
-			// 변 그리기
-			for (int j = 0; j < Poly.vertCount; j++) {
-				const Int32 Next{ (j + 1) % Poly.vertCount };
-				Engine::DrawDebugLine(World, Vertices[Base + j], Vertices[Base + Next], { 0.0f, 0.45f, 0.2f }, true, 1.5f);
+			// 해당 다각형 삼각형 다 돌기
+			for (int t = 0; t < Detail.triCount; ++t) {
+				const unsigned char* Tri = &Tile->detailTris[(Detail.triBase + t) * 4];
+
+				const Int32 Base = static_cast<Int32>(Vertices.size());
+				for (int k = 0; k < 3; ++k) {
+					Vertices.push_back(GetTileArray(Tile, Poly, Detail, Tri[k]));
+				}
+				Indices.push_back(Base);
+				Indices.push_back(Base + 1);
+				Indices.push_back(Base + 2);
+
+				// 경계 변만 선으로 그리기
+				for (int k = 0; k < 3; ++k) {
+					if (dtGetDetailTriEdgeFlags(Tri[3], k) != DT_DETAIL_EDGE_BOUNDARY) continue;
+
+					Engine::DrawDebugLine(World,
+						Vertices[Base + k], Vertices[Base + ((k + 1) % 3)],
+						{ 0.0f, 0.45f, 0.2f }, true, 1.5f);
+				}
 			}
 		} 
 	}
@@ -391,3 +408,5 @@ void NavigationSystem::FNavigationSystem::InvalidatePaths()
 
 	mIssuedPaths.clear();
 }
+
+
