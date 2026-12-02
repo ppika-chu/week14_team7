@@ -9,6 +9,8 @@
 #include "Engine/UWorld.h"
 #include "Engine/AI/Navigation/UNavigationSystemBase.h"
 #include "Engine/Component/UNavMovementComponent.h"
+#include "Engine/Component/UCapsuleComponent.h"
+#include "Core/Log/Log.h"
 #include "CoreUObject/Reflection/Cast.h"
 
 #include <cmath>
@@ -16,6 +18,8 @@
 namespace Engine {
 
     namespace {
+
+        DEFINE_LOG_CATEGORY_STATIC(LogPathFollowing, Log, All);
 
         /** @brief Z를 버린 수평 벡터입니다. 경로 점은 바닥, 액터 위치는 캡슐 중심이라 높이는 비교하지 않습니다. */
         FVector Planar(const FVector& Vector) {
@@ -38,6 +42,64 @@ namespace Engine {
     Engine::UPathFollowingComponent::UPathFollowingComponent() = default;
 
     Engine::UPathFollowingComponent::~UPathFollowingComponent() = default;
+
+    /**
+     * @details 진행 중이던 이동은 RequestMove가 Aborted로 끝냅니다. 길을 못 찾으면 이전 목적지로 계속 가지 않게 AbortMove합니다.
+     */
+    bool Engine::UPathFollowingComponent::SimpleMoveToLocation(const FVector& Goal) {
+        Engine::UWorld* World{GetWorld()};
+        const Engine::AActor* Owner{GetOwner()};
+        Engine::UNavigationSystemBase* Navigation{World != nullptr ? World->GetNavigationSystem() : nullptr};
+
+        mMoveGoal = Goal;
+        mMoveGoalQuery.reset();
+
+        if (Owner == nullptr || Navigation == nullptr || !Goal.IsFinite()) {
+            MACAW_LOG(LogPathFollowing, Warning, "Cannot find a path: {}", Navigation == nullptr ? "no navigation system" : "no owner or invalid goal");
+            AbortMove();
+
+            return false;
+        }
+
+        const FVector Start{Owner->GetActorLocation()};
+        const Engine::FNavAgentProperties Agent{MakeAgentProperties(*Owner)};
+        mMoveGoalQuery = Navigation->FindPathSync(Agent, Engine::FPathFindingQuery{Start, Goal});
+
+        const Index_t PointCount{mMoveGoalQuery->mPath != nullptr ? mMoveGoalQuery->mPath->mPathPoints.size() : 0};
+        MACAW_LOG(LogPathFollowing, Log, "Path ({:.2f}, {:.2f}, {:.2f}) -> ({:.2f}, {:.2f}, {:.2f}): {}, {} points",
+                  Start.x, Start.y, Start.z, Goal.x, Goal.y, Goal.z, mMoveGoalQuery->mResult == Engine::ENavigationQueryResult::Success ? "Success" : "Fail", PointCount);
+
+        if (mMoveGoalQuery->mResult != Engine::ENavigationQueryResult::Success || !RequestMove(mMoveGoalQuery->mPath, Agent)) {
+            AbortMove();
+
+            return false;
+        }
+
+        return true;
+    }
+
+    const std::optional<FVector>& Engine::UPathFollowingComponent::GetMoveGoal() const {
+        return mMoveGoal;
+    }
+
+    const std::optional<Engine::FPathFindingResult>& Engine::UPathFollowingComponent::GetMoveGoalQuery() const {
+        return mMoveGoalQuery;
+    }
+
+    Engine::FNavAgentProperties Engine::UPathFollowingComponent::MakeAgentProperties(const Engine::AActor& Actor) {
+        Engine::FNavAgentProperties Agent{};
+
+        for (const auto& Component : Actor.GetComponents()) {
+            if (const auto* Capsule{CoreUObject::Cast<Engine::UCapsuleComponent>(Component.get())}) {
+                Agent.mAgentRadius = Capsule->GetScaledCapsuleRadius().GetBase();
+                Agent.mAgentHeight = Capsule->GetScaledCapsuleHalfHeight().GetBase() * 2.0f;
+
+                break;
+            }
+        }
+
+        return Agent;
+    }
 
     /**
      * @details 한 프레임에 여러 코너를 지날 수 있으므로(코너가 촘촘하거나 반경이 크면) 도착한 코너는 반복해서 건너뜁니다.

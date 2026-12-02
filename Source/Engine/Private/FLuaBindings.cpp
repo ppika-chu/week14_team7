@@ -518,6 +518,12 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         const auto* PathFollowing{CoreUObject::Cast<Engine::UPathFollowingComponent>(&Ref.Resolve())};
         return PathFollowing != nullptr && PathFollowing->GetStatus() == Engine::EPathFollowingStatus::Moving;
     };
+    // 클릭 이동(언리얼 SimpleMoveToLocation): 액터 위치에서 Goal까지 길을 찾아 걷기 시작합니다. 길이 없으면 false입니다.
+    // 예: local Hit = World.GetHitResultUnderCursor(); if Hit then PathFollowing:SimpleMoveToLocation(Hit.Location) end
+    Component["SimpleMoveToLocation"] = [](const FLuaComponentRef& Ref, const FVector& Goal) {
+        auto* PathFollowing{CoreUObject::Cast<Engine::UPathFollowingComponent>(&Ref.Resolve())};
+        return PathFollowing != nullptr && PathFollowing->SimpleMoveToLocation(Goal);
+    };
     // WASD 같은 직접 입력이 들어오면 클릭 이동을 취소할 때 씁니다(결과는 Aborted).
     Component["AbortPathMove"] = [](const FLuaComponentRef& Ref) {
         auto* PathFollowing{CoreUObject::Cast<Engine::UPathFollowingComponent>(&Ref.Resolve())};
@@ -664,7 +670,7 @@ void FLuaRuntime::RegisterBindings(sol::state_view Lua) {
         }
         return sol::nullopt;
     };
-    // 커서 아래 지형(언리얼 GetHitResultUnderCursor). 커서가 숨겨졌거나 지형에 안 닿으면 nil입니다.
+    // 커서 아래 지형이나 메시(언리얼 GetHitResultUnderCursor). 커서가 숨겨졌거나 아무것도 안 닿으면 nil입니다.
     // 예: local Hit = World.GetHitResultUnderCursor(); if Hit then print(Hit.Location.z, Hit.Normal.z) end
     World["GetHitResultUnderCursor"] = [this](sol::optional<float> MaxDistance) -> sol::optional<Engine::FHitResult> {
         Engine::FHitResult Hit{};

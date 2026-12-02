@@ -9,7 +9,6 @@
 #include "Engine/UWorld.h"
 #include "Engine/AI/Navigation/UNavigationSystemBase.h"
 #include "Engine/Component/UCameraComponent.h"
-#include "Engine/Component/UCapsuleComponent.h"
 #include "Engine/Component/UPathFollowingComponent.h"
 #include "Engine/AActor.h"
 #include "CoreUObject/Reflection/Cast.h"
@@ -34,19 +33,6 @@ namespace Engine {
 
         DEFINE_LOG_CATEGORY_STATIC(LogGameViewport, Log, All);
 
-        /** @brief 커서 피킹 레이의 최대 거리(m)입니다. 화면에 보이는 먼 지형까지 닿도록 넉넉히 잡습니다. */
-        constexpr float CursorTraceDistance{10000.0f};
-
-        /** @brief 로그에 쓸 길 찾기 결과 이름입니다. */
-        const char* ToString(Engine::ENavigationQueryResult Result) {
-            switch (Result) {
-                case Engine::ENavigationQueryResult::Success: return "Success";
-                case Engine::ENavigationQueryResult::Fail: return "Fail";
-                case Engine::ENavigationQueryResult::Error: return "Error";
-                default: return "Invalid";
-            }
-        }
-
         /** @brief 액터가 가진 첫 번째 T 컴포넌트를 찾습니다(언리얼 FindComponentByClass). 없으면 nullptr입니다. */
         template <typename T>
         T* FindComponent(const Engine::AActor& Actor) {
@@ -59,22 +45,6 @@ namespace Engine {
             }
 
             return nullptr;
-        }
-
-        /**
-         * @brief 플레이어 캡슐 크기로 길 찾기 에이전트를 만듭니다(언리얼 GetNavAgentPropertiesRef가 캡슐에서 복사하는 값).
-         * @details 캡슐이 없으면 기본값(반경 0.4m, 키 1.8m)을 씁니다. 예: 반경 0.5m·반높이 1m 캡슐이면 반경 0.5m, 키 2m입니다.
-         */
-        Engine::FNavAgentProperties MakeAgentProperties(const Engine::AActor& Player) {
-            Engine::FNavAgentProperties Agent{};
-            const Engine::UCapsuleComponent* Capsule{FindComponent<Engine::UCapsuleComponent>(Player)};
-
-            if (Capsule != nullptr) {
-                Agent.mAgentRadius = Capsule->GetScaledCapsuleRadius().GetBase();
-                Agent.mAgentHeight = Capsule->GetScaledCapsuleHalfHeight().GetBase() * 2.0f;
-            }
-
-            return Agent;
         }
 
         /**
@@ -92,7 +62,7 @@ namespace Engine {
          * @details Detour는 목적지에 못 가도 가장 가까운 곳까지의 경로를 Success로 돌려줍니다. 그래서 경로 끝과 목적지의 수평 거리로 부분 경로를 가려냅니다.
          *          예: 반경 0.4m, 경로 끝이 목적지에서 3m 떨어져 있으면 Partial입니다.
          * @param[in] Path 마지막 클릭의 길 찾기 결과입니다.
-         * @param[in] Goal 클릭한 지형 지점입니다.
+         * @param[in] Goal 클릭한 지점입니다.
          * @param[in] AgentRadius 이보다 가까우면 도착으로 봅니다.
          */
         ECursorGoal ClassifyCursorGoal(const std::optional<Engine::FPathFindingResult>& Path, const FVector& Goal, float AgentRadius) {
@@ -116,19 +86,19 @@ namespace Engine {
          *          예: 카메라에서 50m 떨어진 지점이면 반지름 1m입니다.
          *          갈 수 있으면 초록 고리, 근처까지만 가면 노란 고리, 못 가면 빨간 X, 길 찾기를 안 했으면 흰 고리입니다.
          * @param[in,out] Draw 이번 프레임 도형을 쌓을 그리기 목록입니다.
-         * @param[in] Hit 클릭한 지형 지점입니다.
+         * @param[in] Location 클릭한 지점입니다.
+         * @param[in] Normal 표시를 눕힐 면의 노멀입니다.
          * @param[in] CameraLocation 크기를 정할 카메라 위치입니다.
          * @param[in] Goal 목적지에 갈 수 있는지입니다.
          */
-        void DrawCursorHit(Engine::FPrimitiveDrawInterface& Draw, const Engine::FHitResult& Hit, const FVector& CameraLocation, ECursorGoal Goal) {
+        void DrawCursorHit(Engine::FPrimitiveDrawInterface& Draw, const FVector& Location, const FVector& Normal, const FVector& CameraLocation, ECursorGoal Goal) {
             using namespace Core::Literals;
 
             const FVector Color{Goal == ECursorGoal::Reachable     ? FVector{0.2f, 0.9f, 0.3f}
                                 : Goal == ECursorGoal::Partial     ? FVector{1.0f, 0.85f, 0.1f}
                                 : Goal == ECursorGoal::Unreachable ? FVector{1.0f, 0.2f, 0.2f}
                                                                    : FVector{1.0f, 1.0f, 1.0f}};
-            const float Size{std::max(Hit.mLocation.Distance(CameraLocation) * 0.02f, 0.1f)};
-            const FVector& Normal{Hit.mNormal};
+            const float Size{std::max(Location.Distance(CameraLocation) * 0.02f, 0.1f)};
 
             // 노멀에 수직인 두 축. 노멀이 거의 위쪽(Z)이면 X축을 기준으로 잡아 외적이 0이 되지 않게 합니다.
             const FVector Reference{std::abs(Normal.z) < 0.99f ? FVector{0.0f, 0.0f, 1.0f} : FVector{1.0f, 0.0f, 0.0f}};
@@ -139,14 +109,14 @@ namespace Engine {
             if (Goal == ECursorGoal::Unreachable) {
                 const FVector Diagonal1{(AxisU + AxisV).Normalized() * Size};
                 const FVector Diagonal2{(AxisU - AxisV).Normalized() * Size};
-                Draw.DrawLine(Hit.mLocation - Diagonal1, Hit.mLocation + Diagonal1, Color, false, 3.0f);
-                Draw.DrawLine(Hit.mLocation - Diagonal2, Hit.mLocation + Diagonal2, Color, false, 3.0f);
+                Draw.DrawLine(Location - Diagonal1, Location + Diagonal1, Color, false, 3.0f);
+                Draw.DrawLine(Location - Diagonal2, Location + Diagonal2, Color, false, 3.0f);
 
                 return;
             }
 
             // 경사면이어도 면을 따라 눕습니다. 지면에 묻히지 않게 깊이 검사를 끕니다.
-            Draw.DrawArc(Hit.mLocation, AxisU, AxisV, Core::FLength::FromBase(Size), 0_rad, 1_turn, Color, false, 2.0f);
+            Draw.DrawArc(Location, AxisU, AxisV, Core::FLength::FromBase(Size), 0_rad, 1_turn, Color, false, 2.0f);
         }
 
         /**
@@ -199,9 +169,6 @@ namespace Engine {
         }
 
         mWorld = World;
-        // 이전 월드의 클릭 지점과 길이 새 월드에 남지 않게 비웁니다.
-        mCursorHit.reset();
-        mCursorPath.reset();
 
         return true;
     }
@@ -251,84 +218,13 @@ namespace Engine {
             return;
         }
 
-        // 커서 아래 광선을 매 프레임 월드에 넘깁니다. 스크립트가 World.GetHitResultUnderCursor로 읽습니다.
+        // 커서 아래 광선을 매 프레임 월드에 넘깁니다. 스크립트가 World.GetHitResultUnderCursor로 읽어 클릭 이동을 합니다.
         // 캡처 중(커서 없음)이거나 역투영에 실패하면 비웁니다.
         FRay Ray{};
         const bool HasRay{Cursor && DeprojectCursor(*Cursor, Ray)};
         World->SetCursorRay(HasRay ? std::optional<FRay>{Ray} : std::nullopt);
 
         World->Input(Input, DeltaTime);
-
-        // 커서가 보이는 상태의 왼쪽 클릭만 월드 레이로 바꿉니다. 캡처 중에는 Cursor가 없습니다.
-        if (!Cursor || !Input.WasPressed(Core::EKey::MouseLeft, Core::EInputRoute::Game)) {
-            return;
-        }
-
-        // 클릭 한 번에 한 번만 검사합니다. 빗나가면 이전 지점과 길을 지웁니다.
-        Engine::FHitResult Hit{};
-        mCursorPath.reset();
-
-        if (!World->GetHitResultUnderCursor(CursorTraceDistance, Hit)) {
-            mCursorHit.reset();
-            MACAW_LOG(LogGameViewport, Log, "Cursor ({:.0f}, {:.0f}) hit nothing", Cursor->mPosition.x, Cursor->mPosition.y);
-
-            return;
-        }
-
-        mCursorHit = Hit;
-        MACAW_LOG(LogGameViewport, Log, "Cursor ({:.0f}, {:.0f}) -> hit ({:.2f}, {:.2f}, {:.2f}) normal ({:.3f}, {:.3f}, {:.3f})",
-                  Cursor->mPosition.x, Cursor->mPosition.y,
-                  Hit.mLocation.x, Hit.mLocation.y, Hit.mLocation.z, Hit.mNormal.x, Hit.mNormal.y, Hit.mNormal.z);
-
-        // 플레이어에서 클릭 지점까지 길을 찾습니다(언리얼 SimpleMoveToLocation → FindPathSync).
-        Engine::UNavigationSystemBase* Navigation{World->GetNavigationSystem()};
-        Engine::AActor* Player{GetPlayerActor()};
-
-        if (Navigation == nullptr || Player == nullptr) {
-            MACAW_LOG(LogGameViewport, Warning, "Cannot find a path: {}", Navigation == nullptr ? "no navigation system" : "no player");
-
-            return;
-        }
-
-        const FVector Start{Player->GetActorLocation()};
-        const Engine::FNavAgentProperties Agent{MakeAgentProperties(*Player)};
-        mCursorPath = Navigation->FindPathSync(Agent, Engine::FPathFindingQuery{Start, Hit.mLocation});
-
-        const Index_t PointCount{mCursorPath->mPath != nullptr ? mCursorPath->mPath->mPathPoints.size() : 0};
-        MACAW_LOG(LogGameViewport, Log, "Path ({:.2f}, {:.2f}, {:.2f}) -> ({:.2f}, {:.2f}, {:.2f}): {}, {} points",
-                  Start.x, Start.y, Start.z, Hit.mLocation.x, Hit.mLocation.y, Hit.mLocation.z, ToString(mCursorPath->mResult), PointCount);
-
-        // 찾은 길을 플레이어의 경로 따라가기에 넘깁니다. 진행 중이던 이동은 RequestMove가 Aborted로 끝냅니다.
-        Engine::UPathFollowingComponent* PathFollowing{FindComponent<Engine::UPathFollowingComponent>(*Player)};
-
-        if (PathFollowing == nullptr) {
-            MACAW_LOG(LogGameViewport, Warning, "Cannot follow the path: player has no UPathFollowingComponent");
-
-            return;
-        }
-
-        // 길을 못 찾았으면 이전 목적지로 계속 가지 않도록 멈춥니다(새 클릭이 이전 이동을 취소).
-        if (mCursorPath->mResult != Engine::ENavigationQueryResult::Success || !PathFollowing->RequestMove(mCursorPath->mPath, Agent)) {
-            PathFollowing->AbortMove();
-        }
-    }
-
-    const std::optional<Engine::FHitResult>& Engine::FGameViewportClient::GetCursorHit() const {
-        return mCursorHit;
-    }
-
-    const std::optional<Engine::FPathFindingResult>& Engine::FGameViewportClient::GetCursorPath() const {
-        return mCursorPath;
-    }
-
-    std::optional<FVector> Engine::FGameViewportClient::GetPlayerLocation() const {
-        const Engine::AActor* Player{GetPlayerActor()};
-
-        if (Player == nullptr) {
-            return std::nullopt;
-        }
-
-        return Player->GetActorLocation();
     }
 
     Engine::AActor* Engine::FGameViewportClient::GetPlayerActor() const {
@@ -407,18 +303,21 @@ namespace Engine {
 
         const Engine::AActor* Player{GetPlayerActor()};
 
-        // 저장한 클릭 지점을 매 프레임 그립니다. 월드 디버그 목록은 프레임 끝에 비워지므로 여기서 다시 쌓습니다.
-        // 도착 판정 반경은 길 찾기에 쓴 플레이어 캡슐 반경과 같습니다.
-        if (mCursorHit) {
-            const float AgentRadius{Player != nullptr ? MakeAgentProperties(*Player).mAgentRadius : Engine::FNavAgentProperties{}.mAgentRadius};
-            DrawCursorHit(World->GetDebugDraw(), *mCursorHit, View.mLocation, ClassifyCursorGoal(mCursorPath, mCursorHit->mLocation, AgentRadius));
-        }
+        // 플레이어의 경로 따라가기가 기억하는 목적지와 남은 경로를 매 프레임 그립니다. 월드 디버그 목록은 프레임 끝에 비워집니다.
+        if (const auto* PathFollowing{Player != nullptr ? FindComponent<Engine::UPathFollowingComponent>(*Player) : nullptr}) {
+            if (const std::optional<FVector>& Goal{PathFollowing->GetMoveGoal()}) {
+                // 표시를 지형 면에 눕히려고 목적지 바로 위에서 아래로 지형 노멀을 읽습니다. 지형이 없으면(메시 위 등) 위쪽입니다.
+                Engine::FHitResult Ground{};
+                const FVector Up{0.0f, 0.0f, 1.0f};
+                const FVector Normal{World->RaycastLandscape(FRay{*Goal + Up, -Up}, 2.0f, Ground) ? Ground.mNormal : Up};
+                // 도착 판정 반경은 길 찾기에 쓴 플레이어 캡슐 반경과 같습니다.
+                const float AgentRadius{Engine::UPathFollowingComponent::MakeAgentProperties(*Player).mAgentRadius};
 
-        // 클릭 이동 중이면 남은 경로를 그립니다. 경로 따라가기가 매 Tick 코너를 넘기므로 걸을수록 짧아집니다.
-        if (Player != nullptr) {
-            if (const auto* PathFollowing{FindComponent<Engine::UPathFollowingComponent>(*Player)}) {
-                DrawRemainingPath(World->GetDebugDraw(), *PathFollowing, Player->GetActorLocation());
+                DrawCursorHit(World->GetDebugDraw(), *Goal, Normal, View.mLocation, ClassifyCursorGoal(PathFollowing->GetMoveGoalQuery(), *Goal, AgentRadius));
             }
+
+            // 걸을수록 경로 따라가기가 코너를 넘기므로 선이 짧아집니다.
+            DrawRemainingPath(World->GetDebugDraw(), *PathFollowing, Player->GetActorLocation());
         }
 
         const Engine::FPrimitiveDrawInterface& DebugDraw{World->GetDebugDraw()};

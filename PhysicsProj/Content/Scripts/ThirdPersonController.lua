@@ -106,6 +106,20 @@ local function StartHit()
     State.mBusyAge = 0
 end
 
+-- 언리얼 Top Down 템플릿의 클릭 이동: 커서가 보일 때 왼쪽 클릭한 지형·메시 지점으로 길을 찾아 걷습니다.
+-- 걷기는 엔진(UPathFollowingComponent → CharacterMovement)이 하고, 여기서는 목적지만 넘깁니다.
+local function ClickToMove()
+    local PathFollowing = State.mPathFollowing
+    if not PathFollowing or State.mDead or not Input.ShouldShowMouseCursor() or not Input.WasPressed(Key.MouseLeft) then
+        return
+    end
+
+    local Hit = World.GetHitResultUnderCursor()
+    if Hit then
+        PathFollowing:SimpleMoveToLocation(Hit.Location)
+    end
+end
+
 local function UpdateControls()
     if Input.WasPressed(Key.Delete) then
         State.mDead = true
@@ -147,7 +161,7 @@ local function UpdateControls()
         elseif Input.WasPressed(Key.K) then
             StartAction("Spell_Simple_Shoot")
         elseif Input.WasPressed(Key.MouseLeft) and not Input.ShouldShowMouseCursor() then
-            -- 커서가 보이면 왼쪽 클릭은 클릭 이동(지형 피킹)에 쓰므로 펀치하지 않습니다.
+            -- 커서가 보이면 왼쪽 클릭은 클릭 이동(ClickToMove)에 쓰므로 펀치하지 않습니다.
             StartAction(State.mAim and "Pistol_Shoot" or (State.mAlternatePunch and "Punch_Cross" or "Punch_Jab"))
             State.mAlternatePunch = not State.mAlternatePunch
         end
@@ -168,7 +182,7 @@ local function MovePlayer(Step)
         Direction = Direction:Normalized()
     end
 
-    -- 클릭 이동은 엔진(UPathFollowingComponent → CharacterMovement)이 걷게 합니다. 여기서는 키를 누르면 취소만 합니다.
+    -- 클릭 이동은 엔진(UPathFollowingComponent → CharacterMovement)이 걷게 합니다. 여기서는 키를 누르면 취소만 합니다(시작은 ClickToMove).
     local PathFollowing = State.mPathFollowing
     if PathFollowing and Direction:LengthSquared() > 0.0001 and PathFollowing:IsFollowingPath() then
         PathFollowing:AbortPathMove()
@@ -264,6 +278,7 @@ function Tick(DeltaTime)
     end
 
     UpdateControls()
+    ClickToMove()
 
     if State.mBusyAge > 0.12 and State.mBusy == "Action" and State.mMesh:IsAnimGraphPlayerFinished("Action Player") then
         State.mBusy = ""

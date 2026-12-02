@@ -9,6 +9,9 @@
 #include "Engine/Component/UActorComponent.h"
 #include "Engine/AI/Navigation/NavigationTypes.h"
 #include "Engine/AI/Navigation/FNavAgentProperties.h"
+
+#include <optional>
+
 #include "UPathFollowingComponent.generated.h"
 
 namespace Engine {
@@ -70,6 +73,36 @@ namespace Engine {
          * @return 따라갈 수 있는 경로면 true, 비었거나 무효면 false이며 그때는 아무것도 바꾸지 않습니다.
          */
         bool RequestMove(const Engine::FNavPathSharedPtr& Path, const Engine::FNavAgentProperties& Agent = {});
+
+        /**
+         * @brief 소유 액터 위치에서 Goal까지 길을 찾아 따라가기 시작합니다(언리얼 UAIBlueprintHelperLibrary::SimpleMoveToLocation).
+         * @details 에이전트 크기는 소유 액터의 캡슐에서 읽습니다. 길을 못 찾으면 진행 중이던 이동도 멈춥니다(새 클릭이 이전 이동을 취소).
+         *          Goal과 길 찾기 결과는 화면 표시(목적지 고리 색)에 쓰도록 남깁니다.
+         *          예: 3인칭 컨트롤러가 클릭하면 World.GetHitResultUnderCursor의 Location을 넘깁니다.
+         * @param[in] Goal 가고 싶은 월드 위치입니다.
+         * @return 경로를 찾아 이동을 시작했으면 true입니다.
+         */
+        bool SimpleMoveToLocation(const FVector& Goal);
+
+        /**
+         * @brief 마지막 SimpleMoveToLocation의 목적지를 반환합니다.
+         * @return 아직 요청하지 않았으면 nullopt입니다.
+         */
+        const std::optional<FVector>& GetMoveGoal() const;
+
+        /**
+         * @brief 마지막 SimpleMoveToLocation의 길 찾기 결과를 반환합니다. 목적지에 갈 수 있는지 판단할 때 씁니다.
+         * @return 내비 시스템이 없어 길 찾기를 못 했으면 nullopt입니다.
+         */
+        const std::optional<Engine::FPathFindingResult>& GetMoveGoalQuery() const;
+
+        /**
+         * @brief 액터 캡슐 크기로 길 찾기 에이전트를 만듭니다(언리얼 GetNavAgentPropertiesRef가 캡슐에서 복사하는 값).
+         * @details 캡슐이 없으면 기본값(반경 0.4m, 키 1.8m)을 씁니다. 예: 반경 0.5m·반높이 1m 캡슐이면 반경 0.5m, 키 2m입니다.
+         * @param[in] Actor 캡슐을 찾을 액터입니다.
+         * @return 에이전트 크기입니다.
+         */
+        static Engine::FNavAgentProperties MakeAgentProperties(const Engine::AActor& Actor);
 
         /**
          * @brief 진행 중인 이동을 멈추고 결과를 Aborted로 남깁니다. 이동 중이 아니면 아무것도 하지 않습니다.
@@ -209,6 +242,16 @@ namespace Engine {
          * @brief 이번 요청에서 막혀 이미 한 번 다시 찾았는지입니다. 두 번째 막힘은 Blocked로 끝냅니다.
          */
         bool bRepathed{};
+
+        /**
+         * @brief 마지막 SimpleMoveToLocation의 목적지입니다.
+         */
+        std::optional<FVector> mMoveGoal{};
+
+        /**
+         * @brief 마지막 SimpleMoveToLocation의 길 찾기 결과입니다.
+         */
+        std::optional<Engine::FPathFindingResult> mMoveGoalQuery{};
     };
 
 }

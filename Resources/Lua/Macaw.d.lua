@@ -147,6 +147,19 @@ function Component:GetTickGroup() end
 ---@return boolean
 function Component:SetTickGroup(Group) end
 
+---Path following: find a path from the owner to Goal and start walking (Unreal SimpleMoveToLocation). False when no path or not a UPathFollowingComponent.
+---@param Goal MacawVector
+---@return boolean
+function Component:SimpleMoveToLocation(Goal) end
+
+---Path following: true while walking a path.
+---@return boolean
+function Component:IsFollowingPath() end
+
+---Path following: stop the current path move (result Aborted).
+---@return boolean
+function Component:AbortPathMove() end
+
 ---@param Name string
 ---@param Value number
 ---@return boolean
