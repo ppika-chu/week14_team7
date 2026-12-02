@@ -67,8 +67,7 @@ namespace Engine {
             return false;
         }
 
-        Navigation->SetGuidanceGoal(Goal);
-
+       
         const FVector Start{Owner->GetActorLocation()};
         const Engine::FNavAgentProperties Agent{MakeAgentProperties(*Owner)};
         mMoveGoalQuery = Navigation->FindPathSync(Agent, Engine::FPathFindingQuery{Start, Goal});
@@ -82,6 +81,8 @@ namespace Engine {
 
             return false;
         }
+
+        Navigation->SetGuidanceGoal(Goal);
 
         return true;
     }
