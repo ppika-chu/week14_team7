@@ -14,6 +14,9 @@
 #include "Engine/AI/Navigation/NavCoordinates.h"
 #include "recastnavigation/DetourNavMeshQuery.h"
 
+namespace Engine {
+    class AParticleSystemActor;
+}
 
 namespace NavigationSystem {
     class FNavigationSystem final : public Engine::UNavigationSystemBase {
@@ -26,6 +29,9 @@ namespace NavigationSystem {
             const Engine::FPathFindingQuery& Query) override;
 
         void DrawDebugNavigation(Engine::UWorld& World) override;
+        void UpdateNavigationGuidance(Engine::UWorld& World) override;
+        void SetGuidanceGoal(const std::optional<FVector>& Goal) override;
+
         void BuildNavigation() override;
     private:
         bool BuildNavMesh(const Engine::FNavAgentProperties& Agent);
@@ -45,5 +51,12 @@ namespace NavigationSystem {
         dtNavMesh* mNavMesh = nullptr;
 
         dtNavMeshQuery* mNavQuery = nullptr;
+
+        Core::TArray <Engine::AParticleSystemActor*> mScoutFlies{};     // 안내벌레
+        Engine::FNavPathSharedPtr mScoutPath{};
+
+        std::optional<FVector> mScoutGoal{};
+        bool mScoutActive = false;
+
     };
 }

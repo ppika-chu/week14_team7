@@ -93,6 +93,11 @@ namespace Engine {
          */
         bool IsWalkable(const Engine::FHitResult& Hit) const;
 
+        /**
+         * @brief 걸어서 올라가거나 붙어 내려갈 수 있는 턱 높이(m)를 반환합니다.
+         */
+        float GetMaxStepHeight() const;
+
     private:
         /**
          * @brief Walking 한 프레임: 속도 계산 → 경사에 맞춘 sweep 이동과 미끄러짐 → 바닥 찾기와 간격 유지 또는 Falling 전환 → 실제 이동으로 속도 갱신(언리얼 PhysWalking, MoveAlongFloor).

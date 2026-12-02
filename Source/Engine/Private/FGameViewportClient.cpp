@@ -297,6 +297,10 @@ namespace Engine {
         Engine::FSceneViewFamily Family{World->GetScene(), Viewport->GetRenderTarget(), View, nullptr};
         Family.mShowFlags.mDepthOfField = mShowDepthOfField;
 
+        if (World->GetNavigationSystem() != nullptr) {
+            World->GetNavigationSystem()->UpdateNavigationGuidance(*World);
+        }
+
         if (mNavigationView && World->GetNavigationSystem() != nullptr) {
             World->GetNavigationSystem()->DrawDebugNavigation(*World);
         }
@@ -315,9 +319,6 @@ namespace Engine {
 
                 DrawCursorHit(World->GetDebugDraw(), *Goal, Normal, View.mLocation, ClassifyCursorGoal(PathFollowing->GetMoveGoalQuery(), *Goal, AgentRadius));
             }
-
-            // 걸을수록 경로 따라가기가 코너를 넘기므로 선이 짧아집니다.
-            DrawRemainingPath(World->GetDebugDraw(), *PathFollowing, Player->GetActorLocation());
         }
 
         const Engine::FPrimitiveDrawInterface& DebugDraw{World->GetDebugDraw()};

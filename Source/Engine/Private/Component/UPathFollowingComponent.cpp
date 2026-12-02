@@ -14,6 +14,7 @@
 #include "CoreUObject/Reflection/Cast.h"
 
 #include <cmath>
+#include "Engine/Component/UCharacterMovementComponent.h"
 
 namespace Engine {
 
@@ -56,10 +57,17 @@ namespace Engine {
 
         if (Owner == nullptr || Navigation == nullptr || !Goal.IsFinite()) {
             MACAW_LOG(LogPathFollowing, Warning, "Cannot find a path: {}", Navigation == nullptr ? "no navigation system" : "no owner or invalid goal");
+
+            if (Navigation != nullptr) {
+                Navigation->SetGuidanceGoal(std::nullopt);
+            }
+
             AbortMove();
 
             return false;
         }
+
+        Navigation->SetGuidanceGoal(Goal);
 
         const FVector Start{Owner->GetActorLocation()};
         const Engine::FNavAgentProperties Agent{MakeAgentProperties(*Owner)};
@@ -94,7 +102,9 @@ namespace Engine {
                 Agent.mAgentRadius = Capsule->GetScaledCapsuleRadius().GetBase();
                 Agent.mAgentHeight = Capsule->GetScaledCapsuleHalfHeight().GetBase() * 2.0f;
 
-                break;
+                if (const auto* Movement{ CoreUObject::Cast<Engine::UCharacterMovementComponent>(Component.get()) }) {
+                    Agent.mAgentStepHeight = Movement->GetMaxStepHeight();
+                }
             }
         }
 
@@ -302,6 +312,12 @@ namespace Engine {
         mNextPathIndex = 0;
         mMoveVelocity = {};
         mBlockCheckElapsed = -1.0f;
+
+        if (Engine::UWorld * World{ GetWorld() }) {
+            if (Engine::UNavigationSystemBase * Navigation{ World->GetNavigationSystem() }) {
+                Navigation->SetGuidanceGoal(std::nullopt);
+            }
+        }
     }
 
 }
