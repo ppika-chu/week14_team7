@@ -104,6 +104,10 @@ namespace Engine {
          */
         static Engine::FNavAgentProperties MakeAgentProperties(const Engine::AActor& Actor);
 
+        /** 값이 0 이상이면 내비메시를 구울 때 레벨 입력 대상의 캡슐 크기를 사용하고, 이 값을 오를 수 있는 최대 단차 높이(m)로 적용합니다. */
+        UPROPERTY(Edit, Serialize, Category = "Navigation", Name = "OwnerBakeStepHeight")
+        float mOwnerBakeStepHeight{-1.0f};
+
         /**
          * @brief 진행 중인 이동을 멈추고 결과를 Aborted로 남깁니다. 이동 중이 아니면 아무것도 하지 않습니다.
          */

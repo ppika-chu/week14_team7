@@ -1,5 +1,6 @@
 #include "FNavigationSystem.h"
 #include <memory>
+#include "Engine/Component/UPathFollowingComponent.h"
 #include "Engine/AI/Navigation/NavGeometry.h"
 #include "Core/Literals/UnitLiterals.h"
 #include "CoreUObject/Reflection/Cast.h"
@@ -19,6 +20,21 @@
 
 namespace {
 	DEFINE_LOG_CATEGORY_STATIC(LogNavigationSystem, Log, All);
+
+    Engine::FNavAgentProperties BakeAgent(const Engine::UWorld* World, const Engine::FNavAgentProperties& Fallback = {}) {
+        const auto* Player = World ? World->GetInputTarget() : nullptr;
+        if (Player) {
+            for (const auto& Component : Player->GetComponents()) {
+                const auto* Follow = CoreUObject::Cast<Engine::UPathFollowingComponent>(Component.get());
+                if (Follow && Follow->mOwnerBakeStepHeight >= 0.0f) {
+                    auto Agent = Engine::UPathFollowingComponent::MakeAgentProperties(*Player);
+                    Agent.mAgentStepHeight = Follow->mOwnerBakeStepHeight;
+                    return Agent;
+                }
+            }
+        }
+        return Fallback;
+    }
 
 	FVector PointOnPath(const Core::TArray <FVector>& Points, float Ratio) {
 		if (Points.empty()) return {};
@@ -109,7 +125,7 @@ Engine::FPathFindingResult NavigationSystem::FNavigationSystem::FindPathSync
 		(const Engine::FNavAgentProperties& Agent, const Engine::FPathFindingQuery& Query)
 {
 	// 아직 안구웠다면 아직 준비가 안된거임
-	if (!mNavMeshBuilt && !BuildNavMesh(Agent)) {
+	if (!mNavMeshBuilt && !BuildNavMesh(BakeAgent(mWorld, Agent))) {
 		Engine::FPathFindingResult Failed{};
 		Failed.mResult = Engine::ENavigationQueryResult::Error;
 
@@ -254,10 +270,6 @@ void NavigationSystem::FNavigationSystem::DrawDebugNavigation(Engine::UWorld& Wo
 }
 
 void NavigationSystem::FNavigationSystem::UpdateNavigationGuidance(Engine::UWorld& World) {
-	if (!mNavMeshBuilt) {
-		BuildNavMesh(Engine::FNavAgentProperties{});
-	}
-
 	if (!mNavMesh) return;
 
 	if (!mScoutGoal.has_value()) return;
@@ -360,7 +372,7 @@ void NavigationSystem::FNavigationSystem::SetGuidanceGoal(const std::optional<FV
 void NavigationSystem::FNavigationSystem::BuildNavigation()
 {
 	mNavMeshBuilt = false;
-	BuildNavMesh(Engine::FNavAgentProperties{});
+	BuildNavMesh(BakeAgent(mWorld));
 }
 
 bool NavigationSystem::FNavigationSystem::BuildNavMesh(const Engine::FNavAgentProperties& Agent)
@@ -400,6 +412,7 @@ bool NavigationSystem::FNavigationSystem::BuildNavMesh(const Engine::FNavAgentPr
 	if (!BuildDetourNavMesh(Config, *mPolyMesh, *mPolyDetail, *mNavMesh)) return false;	// Recast -> Detour 형식으로 옮기기
 	if (dtStatusFailed(mNavQuery->init(mNavMesh, 2048))) return false;
 
+	mBakedAgent = Agent;
 	mNavMeshBuilt = true;
 
 	// 언리얼이 내비메시를 레벨과 함께 저장하듯, 에디터에서 구운 결과는 바로 에셋에 남깁니다.
@@ -449,7 +462,7 @@ bool NavigationSystem::FNavigationSystem::SaveNavMesh(const std::filesystem::pat
 
 	Core::TArray<Uint8> Payload{};
 
-	if (!NavigationSystem::SaveNavMeshPayload(*mNavMesh, mBuildSettings, Engine::FNavAgentProperties{}, Payload, Error)) {
+	if (!NavigationSystem::SaveNavMeshPayload(*mNavMesh, mBuildSettings, mBakedAgent, Payload, Error)) {
 		return false;
 	}
 
@@ -484,7 +497,8 @@ bool NavigationSystem::FNavigationSystem::LoadNavMesh(const std::filesystem::pat
 		return false;
 	}
 
-	if (!NavigationSystem::LoadNavMeshPayload(Payload, mBuildSettings, Engine::FNavAgentProperties{}, *Loaded, Error)) {
+	const auto Agent = BakeAgent(mWorld);
+	if (!NavigationSystem::LoadNavMeshPayload(Payload, mBuildSettings, Agent, *Loaded, Error)) {
 		dtFreeNavMesh(Loaded);
 
 		return false;
@@ -514,6 +528,7 @@ bool NavigationSystem::FNavigationSystem::LoadNavMesh(const std::filesystem::pat
 
 	mNavMesh = Loaded;
 	mNavQuery = Query;
+	mBakedAgent = Agent;
 	mNavMeshBuilt = true;
 
 	return true;

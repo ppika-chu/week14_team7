@@ -49,6 +49,7 @@ namespace NavigationSystem {
         rcCompactHeightfield* mCompact = nullptr;
         bool mNavMeshBuilt{};
         FNavMeshBuildSettings mBuildSettings;
+        Engine::FNavAgentProperties mBakedAgent{};
 
         /**
          * @brief 구운 내비메시를 남겨 둘 에셋 경로입니다. 비어 있으면 저장하지 않습니다.
