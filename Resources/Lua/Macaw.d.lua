@@ -147,6 +147,19 @@ function Component:GetTickGroup() end
 ---@return boolean
 function Component:SetTickGroup(Group) end
 
+---Path following: find a path from the owner to Goal and start walking (Unreal SimpleMoveToLocation). False when no path or not a UPathFollowingComponent.
+---@param Goal MacawVector
+---@return boolean
+function Component:SimpleMoveToLocation(Goal) end
+
+---Path following: true while walking a path.
+---@return boolean
+function Component:IsFollowingPath() end
+
+---Path following: stop the current path move (result Aborted).
+---@return boolean
+function Component:AbortPathMove() end
+
 ---@param Name string
 ---@param Value number
 ---@return boolean
@@ -411,7 +424,7 @@ function World.FindActor(Name) end
 ---@return MacawRaycastHit
 function World.Raycast(Origin, Direction, Ignored) end
 
----Hit on the landscape under the visible mouse cursor (Unreal GetHitResultUnderCursor). Nil when the cursor is hidden or misses.
+---Hit on the landscape or a mesh under the visible mouse cursor (Unreal GetHitResultUnderCursor). Skips the input target actor; mesh hits use an up normal. Nil when the cursor is hidden or misses.
 ---@param MaxDistance? number Defaults to 10000 m.
 ---@return MacawHitResult?
 function World.GetHitResultUnderCursor(MaxDistance) end

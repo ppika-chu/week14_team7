@@ -111,31 +111,11 @@ namespace Engine {
         void ProcessInput(const Core::FInput& Input, float DeltaTime, const std::optional<Engine::FGameViewportCursor>& Cursor);
 
         /**
-         * @brief 마지막 왼쪽 클릭이 닿은 지형 지점을 반환합니다(언리얼 GetHitResultUnderCursor 결과를 저장해 둔 것).
-         * @return 클릭한 곳에 지형이 있었으면 결과, 지형을 빗나갔거나 아직 클릭하지 않았으면 nullopt입니다.
-         */
-        const std::optional<Engine::FHitResult>& GetCursorHit() const;
-
-        /**
-         * @brief 클릭 이동의 출발점인 플레이어 위치를 반환합니다(언리얼 PlayerController::GetPawn()->GetActorLocation()).
-         * @details GetPlayerActor가 찾은 액터의 위치입니다. 3인칭 맵이면 입력 대상인 캐릭터입니다.
-         * @return 플레이어 액터의 월드 위치이며, 월드나 카메라가 없으면 nullopt입니다.
-         */
-        std::optional<FVector> GetPlayerLocation() const;
-
-        /**
-         * @brief 클릭 이동을 맡길 플레이어 액터를 반환합니다(언리얼 PlayerController::GetPawn()).
+         * @brief 클릭 이동 목적지와 남은 경로를 그릴 플레이어 액터를 반환합니다(언리얼 PlayerController::GetPawn()).
          * @details 월드의 입력 대상 액터, 없으면 카메라 매니저의 뷰 타깃, 그것도 없으면 활성 카메라를 가진 액터입니다.
          * @return 플레이어 액터이며, 월드나 카메라가 없으면 nullptr입니다.
          */
         Engine::AActor* GetPlayerActor() const;
-
-        /**
-         * @brief 마지막 클릭 지점까지 찾은 길을 반환합니다(언리얼 SimpleMoveToLocation이 FindPathSync로 얻는 결과).
-         * @details 따라 걷기(B3 UPathFollowingComponent)가 이 결과를 읽습니다. mResult로 성공·실패·시스템 오류를 구분합니다.
-         * @return 클릭이 지형에 닿고 내비 시스템과 플레이어가 있었으면 질의 결과, 아니면 nullopt입니다.
-         */
-        const std::optional<Engine::FPathFindingResult>& GetCursorPath() const;
 
         /**
          * @brief 뷰포트 또는 패널의 현재 내용을 그립니다.
@@ -154,15 +134,6 @@ namespace Engine {
          */
         Engine::FWorldHandle mWorld{};
 
-        /**
-         * @brief 마지막 왼쪽 클릭이 닿은 지형 지점입니다. 클릭할 때만 바뀌고, 월드가 바뀌면 비웁니다.
-         */
-        std::optional<Engine::FHitResult> mCursorHit{};
-
-        /**
-         * @brief 마지막 클릭 지점까지 찾은 길입니다. mCursorHit와 함께 바뀌고, 월드가 바뀌면 비웁니다.
-         */
-        std::optional<Engine::FPathFindingResult> mCursorPath{};
         bool mShowDepthOfField{true};
         float mPhysicsBodyLineThickness{};
 
