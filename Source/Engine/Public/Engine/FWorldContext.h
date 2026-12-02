@@ -11,6 +11,8 @@
 #include "Engine/FWorldHandle.h"
 #include "Engine/FEditorCameraState.h"
 
+#include <filesystem>
+
 namespace Engine {
 
     class UWorld;
@@ -61,6 +63,19 @@ namespace Engine {
          */
         const Engine::FEditorCameraState& GetEditorCamera() const;
 
+        /**
+         * @brief 이 월드를 읽어 온 장면 파일의 경로를 반환합니다.
+         * @details 장면 옆에 함께 두는 데이터(구워 둔 내비메시 등)를 찾는 데 씁니다.
+         * @return 장면에서 읽어 온 월드가 아니면 빈 경로입니다.
+         */
+        const std::filesystem::path& GetScenePath() const;
+
+        /**
+         * @brief 이 월드를 읽어 온 장면 파일의 경로를 기록합니다.
+         * @param[in] Path 장면 파일(.masset)의 경로입니다.
+         */
+        void SetScenePath(const std::filesystem::path& Path);
+
     private:
         /**
          * @brief 엔진이 월드 컨텍스트의 수명과 내부 갱신을 관리하도록 허용합니다.
@@ -88,6 +103,11 @@ namespace Engine {
          * @brief 장면 파일에 저장하는 원근 편집 카메라입니다.
          */
         Engine::FEditorCameraState mEditorCamera{};
+
+        /**
+         * @brief 이 월드를 읽어 온 장면 파일의 경로입니다.
+         */
+        std::filesystem::path mScenePath{};
     };
 
 }

@@ -323,6 +323,24 @@ namespace Engine {
             }
         }
 
+        // 월드가 생기는 길은 모두 여기를 지나므로(장면 열기, 월드 복제, 런타임 씬 전환) 내비메시 에셋도 여기서 한 번만 꽂습니다.
+        if (Engine::UNavigationSystemBase * Navigation{Context->GetWorld()->GetNavigationSystem()}) {
+            const std::filesystem::path NavMeshPath{Engine::MakeNavMeshAssetPath(Context->GetScenePath())};
+
+            Navigation->SetNavMeshAssetPath(NavMeshPath);
+
+            if (!NavMeshPath.empty()) {
+                Core::FString NavMeshError{};
+
+                if (Navigation->LoadNavMesh(NavMeshPath, NavMeshError)) {
+                    MACAW_LOG(LogEngine, Log, "Loaded the baked nav mesh from {}", NavMeshPath.filename().string());
+                }
+                else {
+                    MACAW_LOG(LogEngine, Warning, "Rebuilding navigation on demand: {}", NavMeshError);
+                }
+            }
+        }
+
         Index_t Index{};
 
         while (Index < mWorldContexts.size() && mWorldContexts[Index] != nullptr) {
@@ -404,6 +422,9 @@ namespace Engine {
         if (Duplicate == nullptr) {
             return {};
         }
+
+        // 복제본도 같은 장면에서 온 월드이므로 장면 경로를 물려받습니다.
+        Duplicate->SetScenePath(Context->GetScenePath());
 
         const Engine::FWorldHandle Handle{AdoptWorld(std::move(Duplicate))};
 

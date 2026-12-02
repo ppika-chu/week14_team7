@@ -174,19 +174,12 @@ namespace Editor {
             if (Ready && World->GetNavigationSystem() != nullptr) {
                 Engine::UNavigationSystemBase* NavigationSystem{World->GetNavigationSystem()};
 
-                // 플레이 월드는 복제된 새 월드라 내비 시스템도 비어 있습니다. 에디터에서 구워 둔 에셋이 있으면
-                // 다시 굽지 않고 그것을 꽂고, 없거나 설정이 달라졌으면 언리얼처럼 그 자리에서 다시 굽습니다.
-                const std::filesystem::path NavMeshPath{mContext->GetNavMeshAssetPath()};
-                Core::FString NavMeshError{};
-
-                if (!NavMeshPath.empty() && NavigationSystem->LoadNavMesh(NavMeshPath, NavMeshError)) {
-                    mContext->AddLog("PIE loaded the baked nav mesh from " + NavMeshPath.filename().string());
+                // 월드를 복제할 때 엔진이 구워 둔 내비메시를 이미 꽂아 줍니다. 그래도 비어 있으면 여기서 굽습니다.
+                if (NavigationSystem->IsNavMeshReady()) {
+                    mContext->AddLog("PIE is using the baked nav mesh");
                 }
                 else {
-                    if (!NavMeshPath.empty() && !NavMeshError.empty()) {
-                        mContext->AddLog("PIE is rebuilding navigation: " + NavMeshError);
-                    }
-
+                    mContext->AddLog("PIE has no usable nav mesh asset and is rebuilding it");
                     NavigationSystem->BuildNavigation();
                 }
             }

@@ -23,6 +23,21 @@ namespace Engine {
     class UWorld;
 
     /**
+     * @brief 장면 파일 옆에 두는 내비메시 에셋의 경로를 만듭니다.
+     * @details 언리얼이 내비메시를 레벨과 함께 저장하는 것을 흉내 내어 "<장면 이름>_NavMesh.masset"으로 둡니다.
+     *          에디터와 런타임이 같은 규칙을 써야 하므로 이 한 곳에서만 만듭니다.
+     * @param[in] ScenePath 장면 파일(.masset)의 경로입니다.
+     * @return 내비메시 에셋의 경로이며, 장면 경로가 비어 있으면 빈 경로입니다.
+     */
+    inline std::filesystem::path MakeNavMeshAssetPath(const std::filesystem::path& ScenePath) {
+        if (ScenePath.empty()) {
+            return {};
+        }
+
+        return ScenePath.parent_path() / (ScenePath.stem().wstring() + L"_NavMesh.masset");
+    }
+
+    /**
      * @brief 월드마다 하나씩 두는 내비 시스템의 추상 기반입니다. 가짜 구현(S5)과 실제 구현(D 트랙)이 상속합니다.
      * @ingroup Engine
      */
